@@ -14,6 +14,7 @@ import os
 @MainActor
 final class ForumViewModel {
     private(set) var posts: [Post] = []
+    private(set) var hasLoadedPosts = false // false until the first snapshot arrives
     var errorMessage: String? // shown in an alert by ForumView
 
     private var db: Firestore { Firestore.firestore() }
@@ -51,9 +52,11 @@ final class ForumViewModel {
         }
         replyListeners.removeAll()
         posts = []
+        hasLoadedPosts = false
     }
 
     private func handlePostsSnapshot(_ querySnapshot: QuerySnapshot?, error: Error?) {
+        hasLoadedPosts = true
         if let error {
             report("Failed to fetch posts", error)
             return
@@ -107,7 +110,9 @@ final class ForumViewModel {
         }
 
         let fetchedReplies: [Reply] = querySnapshot?.documents.compactMap { doc in
-            try? doc.data(as: Reply.self)
+            guard var reply = try? doc.data(as: Reply.self) else { return nil }
+            reply.id = doc.documentID
+            return reply
         } ?? []
 
         if let index = posts.firstIndex(where: { $0.id == postID }) {
@@ -145,6 +150,33 @@ final class ForumViewModel {
             }
         } catch {
             report("Failed to add reply", error)
+        }
+    }
+
+    /// Deletes a post and its replies. Only the post's author can do this.
+    func deletePost(_ post: Post) async {
+        guard let postID = post.id else { return }
+        let postRef = db.collection("posts").document(postID)
+        do {
+            let replies = try await postRef.collection("replies").getDocuments()
+            let batch = db.batch()
+            for reply in replies.documents {
+                batch.deleteDocument(reply.reference)
+            }
+            batch.deleteDocument(postRef)
+            try await batch.commit()
+        } catch {
+            report("Failed to delete post", error)
+        }
+    }
+
+    /// Deletes one reply. Its author, or the post's author, can do this.
+    func deleteReply(_ reply: Reply, from post: Post) async {
+        guard let postID = post.id, let replyID = reply.id else { return }
+        do {
+            try await db.collection("posts").document(postID).collection("replies").document(replyID).delete()
+        } catch {
+            report("Failed to delete reply", error)
         }
     }
 

@@ -24,7 +24,7 @@ struct ReplyView: View {
                     .foregroundStyle(.blue)
                 Text(reply.content) // reply content
                     .font(.body)
-                Text(reply.timestamp, style: .time) // formatted timestamp
+                Text(reply.timestamp, format: .dateTime.month(.abbreviated).day().year().hour().minute()) // date and time
                     .font(.caption)
                     .foregroundStyle(.gray)
             }

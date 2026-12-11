@@ -20,11 +20,13 @@ struct CodeBuilderApp: App {
             SplashScreenView()
                 .task {
                     authViewModel.startListening()
-                    forumViewModel.startListening()
                 }
-                // (Re)load stats whenever the signed-in user changes; clear them on sign-out.
+                // Follow the signed-in user: forum listeners run only while signed in,
+                // and stats (re)load for each user and clear on sign-out.
                 .task(id: authViewModel.user?.uid) {
-                    await userStatsViewModel.userDidChange(to: authViewModel.user?.uid)
+                    let userID = authViewModel.user?.uid
+                    forumViewModel.userDidChange(to: userID)
+                    await userStatsViewModel.userDidChange(to: userID)
                 }
                 // Pick a new daily problem when the app comes back on a new day.
                 .onChange(of: scenePhase) { _, phase in

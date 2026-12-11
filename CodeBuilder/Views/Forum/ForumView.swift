@@ -37,6 +37,14 @@ struct ForumView: View {
             .sheet(isPresented: $showingComposePost) {
                 ComposePostView() // view for composing a new post
             }
+            .alert("Error", isPresented: Binding(
+                get: { forumViewModel.errorMessage != nil },
+                set: { if !$0 { forumViewModel.errorMessage = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(forumViewModel.errorMessage ?? "")
+            }
         }
         .applyBackgroundGradient()
     }

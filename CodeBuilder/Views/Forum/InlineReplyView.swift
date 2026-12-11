@@ -42,6 +42,11 @@ struct InlineReplyView: View {
             }
         }
         .padding(.horizontal)
+        .alert(alertTitle, isPresented: $showingAlert) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(alertMessage)
+        }
     }
 
     // validates and submits the reply

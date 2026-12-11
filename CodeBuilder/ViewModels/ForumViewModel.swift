@@ -14,14 +14,24 @@ import os
 @MainActor
 final class ForumViewModel {
     private(set) var posts: [Post] = []
-    var errorMessage: String?
+    var errorMessage: String? // shown in an alert by ForumView
 
     private var db: Firestore { Firestore.firestore() }
     @ObservationIgnored private var postsListener: ListenerRegistration?
-    @ObservationIgnored private var replyListeners: [String: ListenerRegistration] = [:]
+    @ObservationIgnored private var replyListeners: [String: ListenerRegistration] = [:] // keyed by post ID
 
-    /// Starts listening to posts in Firestore. Safe to call more than once.
-    func startListening() {
+    // MARK: - Listening
+
+    /// Listens to the forum only while someone is signed in.
+    func userDidChange(to userID: String?) {
+        if userID == nil {
+            stopListening()
+        } else {
+            startListening()
+        }
+    }
+
+    private func startListening() {
         guard postsListener == nil else { return }
         postsListener = db.collection("posts")
             .order(by: "timestamp", descending: true)
@@ -33,17 +43,33 @@ final class ForumViewModel {
             }
     }
 
+    private func stopListening() {
+        postsListener?.remove()
+        postsListener = nil
+        for listener in replyListeners.values {
+            listener.remove()
+        }
+        replyListeners.removeAll()
+        posts = []
+    }
+
     private func handlePostsSnapshot(_ querySnapshot: QuerySnapshot?, error: Error?) {
         if let error {
-            errorMessage = "Failed to fetch posts: \(error.localizedDescription)"
-            Logger.app.error("Failed to fetch posts: \(error.localizedDescription)")
+            report("Failed to fetch posts", error)
             return
         }
 
-        let fetchedPosts: [Post] = querySnapshot?.documents.compactMap { doc in
+        // Keep replies already loaded for posts that are still present.
+        let existingReplies = Dictionary(
+            posts.compactMap { post in post.id.map { ($0, post.replies) } },
+            uniquingKeysWith: { first, _ in first }
+        )
+
+        posts = querySnapshot?.documents.compactMap { doc in
             do {
                 var post = try doc.data(as: Post.self)
                 post.id = doc.documentID
+                post.replies = existingReplies[doc.documentID] ?? []
                 return post
             } catch {
                 Logger.app.error("Error decoding post: \(error.localizedDescription)")
@@ -51,35 +77,32 @@ final class ForumViewModel {
             }
         } ?? []
 
-        posts = fetchedPosts
-        setupReplyListeners(for: fetchedPosts)
+        updateReplyListeners()
     }
 
-    private func setupReplyListeners(for posts: [Post]) {
-        // Remove existing listeners
-        for listener in replyListeners.values {
+    /// Adds listeners for new posts and removes those for deleted posts, leaving the rest running.
+    private func updateReplyListeners() {
+        let currentIDs = Set(posts.compactMap(\.id))
+
+        for (postID, listener) in replyListeners where !currentIDs.contains(postID) {
             listener.remove()
+            replyListeners[postID] = nil
         }
-        replyListeners.removeAll()
 
-        // Add listeners for the new posts
-        for post in posts {
-            guard let postId = post.id else { continue }
-
-            replyListeners[postId] = db.collection("posts").document(postId).collection("replies")
+        for postID in currentIDs where replyListeners[postID] == nil {
+            replyListeners[postID] = db.collection("posts").document(postID).collection("replies")
                 .order(by: "timestamp", descending: false)
                 .addSnapshotListener { [weak self] querySnapshot, error in
                     MainActor.assumeIsolated {
-                        self?.handleRepliesSnapshot(querySnapshot, error: error, postId: postId)
+                        self?.handleRepliesSnapshot(querySnapshot, error: error, postID: postID)
                     }
                 }
         }
     }
 
-    private func handleRepliesSnapshot(_ querySnapshot: QuerySnapshot?, error: Error?, postId: String) {
+    private func handleRepliesSnapshot(_ querySnapshot: QuerySnapshot?, error: Error?, postID: String) {
         if let error {
-            errorMessage = "Failed to fetch replies: \(error.localizedDescription)"
-            Logger.app.error("Failed to fetch replies: \(error.localizedDescription)")
+            report("Failed to fetch replies", error)
             return
         }
 
@@ -87,31 +110,46 @@ final class ForumViewModel {
             try? doc.data(as: Reply.self)
         } ?? []
 
-        if let index = posts.firstIndex(where: { $0.id == postId }) {
+        if let index = posts.firstIndex(where: { $0.id == postID }) {
             posts[index].replies = fetchedReplies
         }
     }
+
+    // MARK: - Writing
 
     /// Adds a new post to Firestore.
     func addPost(title: String, userID: String, displayName: String) {
         let newPost = Post(title: title, userID: userID, displayName: displayName, timestamp: Date())
         do {
-            _ = try db.collection("posts").addDocument(from: newPost)
+            _ = try db.collection("posts").addDocument(from: newPost) { [weak self] error in
+                guard let error else { return }
+                MainActor.assumeIsolated {
+                    self?.report("Failed to add post", error)
+                }
+            }
         } catch {
-            errorMessage = "Failed to add post: \(error.localizedDescription)"
-            Logger.app.error("Error adding post: \(error.localizedDescription)")
+            report("Failed to add post", error)
         }
     }
 
     /// Adds a reply to an existing post.
     func addReply(to post: Post, content: String, userID: String, displayName: String) {
-        guard let postId = post.id else { return }
+        guard let postID = post.id else { return }
         let newReply = Reply(content: content, userID: userID, displayName: displayName, timestamp: Date())
         do {
-            _ = try db.collection("posts").document(postId).collection("replies").addDocument(from: newReply)
+            _ = try db.collection("posts").document(postID).collection("replies").addDocument(from: newReply) { [weak self] error in
+                guard let error else { return }
+                MainActor.assumeIsolated {
+                    self?.report("Failed to add reply", error)
+                }
+            }
         } catch {
-            errorMessage = "Failed to add reply: \(error.localizedDescription)"
-            Logger.app.error("Error adding reply: \(error.localizedDescription)")
+            report("Failed to add reply", error)
         }
+    }
+
+    private func report(_ context: String, _ error: Error) {
+        errorMessage = "\(context): \(error.localizedDescription)"
+        Logger.app.error("\(context): \(error.localizedDescription)")
     }
 }

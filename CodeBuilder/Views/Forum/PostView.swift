@@ -22,7 +22,7 @@ struct PostView: View {
                 VStack(alignment: .leading) {
                     Text(post.displayName)
                         .font(.headline)
-                    Text(post.timestamp, style: .date)
+                    Text(post.timestamp, format: .dateTime.month(.abbreviated).day().year().hour().minute())
                         .font(.subheadline)
                         .foregroundStyle(.gray)
                 }

@@ -1,0 +1,33 @@
+rules_version = '2';
+
+// Firestore security rules for CodeBuilder.
+// Not deployed automatically. Review in the Firebase console, then deploy with
+// `firebase deploy --only firestore:rules` when ready.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Each user's stats document: only that user can read or write it.
+    match /users/{userId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // Forum posts: any signed-in user can read; only the author can create,
+    // edit or delete their own post.
+    match /posts/{postId} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null
+                    && request.resource.data.userID == request.auth.uid;
+      allow update, delete: if request.auth != null
+                            && resource.data.userID == request.auth.uid;
+
+      // Replies follow the same rules.
+      match /replies/{replyId} {
+        allow read: if request.auth != null;
+        allow create: if request.auth != null
+                      && request.resource.data.userID == request.auth.uid;
+        allow update, delete: if request.auth != null
+                              && resource.data.userID == request.auth.uid;
+      }
+    }
+  }
+}

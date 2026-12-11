@@ -20,8 +20,21 @@ final class UserStatsViewModel {
 
     private var db: Firestore { Firestore.firestore() }
 
-    private var userID: String? {
-        Auth.auth().currentUser?.uid // current user's ID
+    /// The signed-in user whose stats are loaded, set from the auth state.
+    @ObservationIgnored private var userID: String?
+
+    // MARK: - Signed-in User
+
+    /// Loads stats for a newly signed-in user, or clears them on sign-out.
+    func userDidChange(to newUserID: String?) async {
+        guard newUserID != userID else { return }
+        userID = newUserID
+        problemsSolved = 0
+        streak = 0
+        solvedProblemIDs = []
+        if newUserID != nil {
+            await fetchUserStats()
+        }
     }
 
     // MARK: - Problem Solved Handling
@@ -47,15 +60,12 @@ final class UserStatsViewModel {
                         }
 
                         var problemsSolved = data[FirestoreKeys.problemsSolved] as? Int ?? 0
-                        var streak = data[FirestoreKeys.streak] as? Int ?? 0
-                        let lastSolvedDate = (data[FirestoreKeys.lastProblemSolvedDate] as? Timestamp)?.dateValue() ?? Date(timeIntervalSince1970: 0)
-
-                        let daysDifference = Calendar.current.dateComponents([.day], from: lastSolvedDate, to: currentDate).day ?? 0
-                        if daysDifference == 1 {
-                            streak += 1
-                        } else if daysDifference > 1 {
-                            streak = 1
-                        }
+                        let lastSolvedDate = (data[FirestoreKeys.lastProblemSolvedDate] as? Timestamp)?.dateValue()
+                        let streak = StreakCalculator.nextStreak(
+                            current: data[FirestoreKeys.streak] as? Int ?? 0,
+                            lastSolved: lastSolvedDate,
+                            now: currentDate
+                        )
 
                         problemsSolved += 1
                         existingSolvedProblemIDs.append(problemID.uuidString)
@@ -94,7 +104,8 @@ final class UserStatsViewModel {
         guard let userID else { return }
         do {
             let document = try await db.collection("users").document(userID).getDocument()
-            guard document.exists, let data = document.data() else { return }
+            // Ignore the result if a different user signed in while it loaded.
+            guard userID == self.userID, document.exists, let data = document.data() else { return }
             problemsSolved = data[FirestoreKeys.problemsSolved] as? Int ?? 0
             streak = data[FirestoreKeys.streak] as? Int ?? 0
             solvedProblemIDs = data[FirestoreKeys.solvedProblemIDs] as? [String] ?? []

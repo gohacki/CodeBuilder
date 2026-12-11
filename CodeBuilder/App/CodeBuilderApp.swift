@@ -20,7 +20,10 @@ struct CodeBuilderApp: App {
                 .task {
                     authViewModel.startListening()
                     forumViewModel.startListening()
-                    await userStatsViewModel.fetchUserStats()
+                }
+                // (Re)load stats whenever the signed-in user changes; clear them on sign-out.
+                .task(id: authViewModel.user?.uid) {
+                    await userStatsViewModel.userDidChange(to: authViewModel.user?.uid)
                 }
                 .environment(authViewModel)
                 .environment(userStatsViewModel)

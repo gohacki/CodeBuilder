@@ -1,121 +1,102 @@
 // Views/Authentication/SignInView.swift
 
 import SwiftUI
-import AuthenticationServices // For SignInWithAppleButton
 
 struct SignInView: View {
-    @EnvironmentObject var authViewModel: AuthViewModel
-    @Environment(\.dismiss) var dismiss
-    @Environment(\.colorScheme) var colorScheme
+    @Environment(AuthViewModel.self) private var authViewModel
+    @Environment(\.dismiss) private var dismiss
     @State private var email = ""
     @State private var password = ""
     @State private var showingSignUp = false
-    @State private var showingAlert = false
-    @State private var alertMessage = ""
-    
+    @State private var errorMessage: String? // the error being shown, if any
+
     var body: some View {
-        GradientBackgroundView {
-            VStack {
-                Spacer()
-                
-                Image("Logo")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 150, height: 150)
-                    .cornerRadius(40)
-                
-                Text("CodeBuilder")
-                    .font(.largeTitle)
-                    .bold()
-                    .padding(.bottom, 20)
-                
-                // Custom input fields
-                VStack(spacing: 16) {
-                    TextField("Email", text: $email)
-                        .keyboardType(.emailAddress)
-                        .autocapitalization(.none)
-                        .disableAutocorrection(true)
-                        .padding()
-                        .background(Color(.quaternarySystemFill))
-                        .cornerRadius(10)
-                        .padding(.horizontal)
-                    
-                    SecureField("Password", text: $password)
-                        .padding()
-                        .background(Color(.quaternarySystemFill))
-                        .cornerRadius(10)
-                        .padding(.horizontal)
-                }
+        VStack {
+            Spacer()
+
+            Image("Logo")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 150, height: 150)
+                .clipShape(.rect(cornerRadius: 40))
+
+            Text("CodeBuilder")
+                .font(.largeTitle)
+                .bold()
                 .padding(.bottom, 20)
-                
-                Button("Sign In") {
-                    authViewModel.signIn(email: email, password: password) { success, error in
-                        if success {
-                            // Optionally handle additional success logic here
-                            // For example, reset the input fields
-                            email = ""
-                            password = ""
-                            // The view will dismiss automatically via the onReceive for isSignedIn
-                        } else {
-                            // Handle error by showing an alert
-                            alertMessage = error?.localizedDescription ?? "An unknown error occurred."
-                            showingAlert = true
-                        }
+
+            // Custom input fields
+            VStack(spacing: 16) {
+                TextField("Email", text: $email)
+                    .keyboardType(.emailAddress)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .padding()
+                    .background(Color(.quaternarySystemFill))
+                    .clipShape(.rect(cornerRadius: 10))
+                    .padding(.horizontal)
+
+                SecureField("Password", text: $password)
+                    .padding()
+                    .background(Color(.quaternarySystemFill))
+                    .clipShape(.rect(cornerRadius: 10))
+                    .padding(.horizontal)
+            }
+            .padding(.bottom, 20)
+
+            Button("Sign In") {
+                Task {
+                    do {
+                        try await authViewModel.signIn(email: email, password: password)
+                        email = ""
+                        password = ""
+                    } catch {
+                        errorMessage = error.localizedDescription
                     }
                 }
-                .buttonStyle(.borderedProminent)
-                .cornerRadius(10)
-                .padding(.horizontal)
-                .padding(.bottom, 10)
-                
-                Spacer()
-                
-                // Improved Sign Up Prompt with Button
-                HStack {
-                    Text("Don't have an account?")
-                        .foregroundColor(.secondary)
-                    Button(action: {
-                        showingSignUp = true
-                    }) {
-                        Text("Sign Up")
-                            .bold()
-                    }
-                }
-                .padding(.bottom, 20)
-                
-                // Optionally, you can remove the .sheet from inside the HStack and place it outside
             }
-            .navigationTitle("Sign In")
-            .navigationBarTitleDisplayMode(.inline)
-            .alert(isPresented: $showingAlert) {
-                Alert(
-                    title: Text("Error"),
-                    message: Text(alertMessage),
-                    dismissButton: .default(Text("OK"))
-                )
-            }
-            .onReceive(authViewModel.$authErrorMessage) { errorMessage in
-                if errorMessage != nil {
-                    showingAlert = true
+            .buttonStyle(.borderedProminent)
+            .clipShape(.rect(cornerRadius: 10))
+            .padding(.horizontal)
+            .padding(.bottom, 10)
+
+            Spacer()
+
+            HStack {
+                Text("Don't have an account?")
+                    .foregroundStyle(.secondary)
+                Button {
+                    showingSignUp = true
+                } label: {
+                    Text("Sign Up")
+                        .bold()
                 }
             }
-            .onReceive(authViewModel.$isSignedIn) { isSignedIn in
-                if isSignedIn {
-                    dismiss()
-                }
+            .padding(.bottom, 20)
+        }
+        .navigationTitle("Sign In")
+        .navigationBarTitleDisplayMode(.inline)
+        .applyBackgroundGradient()
+        .alert("Error", isPresented: Binding(
+            get: { errorMessage != nil },
+            set: { if !$0 { errorMessage = nil } } // clear when dismissed
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(errorMessage ?? "")
+        }
+        .onChange(of: authViewModel.isSignedIn) { _, isSignedIn in
+            if isSignedIn {
+                dismiss()
             }
-            .sheet(isPresented: $showingSignUp) {
-                SignUpView()
-                    .environmentObject(authViewModel)
-            }
+        }
+        .sheet(isPresented: $showingSignUp) {
+            SignUpView()
         }
     }
 }
 
-struct SignInView_Previews: PreviewProvider {
-    static var previews: some View {
-        SignInView()
-            .environmentObject(AuthViewModel.shared)
-            .environmentObject(UserStatsViewModel())
-    }
+#Preview {
+    SignInView()
+        .environment(AuthViewModel())
 }

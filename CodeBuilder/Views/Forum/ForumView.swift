@@ -3,70 +3,55 @@
 import SwiftUI
 
 struct ForumView: View {
-    @EnvironmentObject var forumViewModel: ForumViewModel // manages forum data
-    @EnvironmentObject var authViewModel: AuthViewModel // manages user authentication
-    @Environment(\.colorScheme) var colorScheme
+    @Environment(ForumViewModel.self) private var forumViewModel // manages forum data
 
     @State private var showingComposePost = false // tracks if the compose post view is open
-    @State private var showingPostAlert: Bool = false // tracks if the alert should be shown
-    @State private var postAlertMessage: String = "" // message for the alert
 
     var body: some View {
-        GradientBackgroundView { // applies a gradient background
-            NavigationStack {
-                VStack {
-                    Divider()
-                        .padding(.vertical, 5)
+        NavigationStack {
+            VStack {
+                Divider()
+                    .padding(.vertical, 5)
 
-                    // list of posts
-                    List {
-                        ForEach(forumViewModel.posts) { post in
-                            PostView(post: post) // renders each post
-                                .environmentObject(forumViewModel)
-                                .environmentObject(authViewModel)
-                                .listRowInsets(EdgeInsets()) // removes extra padding around rows
-                        }
-                    }
-                    .listStyle(PlainListStyle()) // plain styling for the list
-                }
-                .navigationTitle("Forum")
-                .navigationBarTitleDisplayMode(.large)
-                .toolbar {
-                    ToolbarItem(placement: .navigationBarTrailing) {
-                        // button to create a new post
-                        Button(action: {
-                            if authViewModel.isSignedIn {
-                                showingComposePost = true
-                            } else {
-                                showingPostAlert = true
-                                postAlertMessage = "Please sign in to create a post."
-                            }
-                        }) {
-                            Image(systemName: "square.and.pencil")
-                        }
+                // list of posts
+                List {
+                    ForEach(forumViewModel.posts) { post in
+                        PostView(post: post) // renders each post
+                            .listRowInsets(EdgeInsets()) // removes extra padding around rows
                     }
                 }
-                .sheet(isPresented: $showingComposePost) {
-                    ComposePostView() // view for composing a new post
-                        .environmentObject(forumViewModel)
-                        .environmentObject(authViewModel)
-                }
-                .alert(isPresented: $showingPostAlert) {
-                    Alert(
-                        title: Text("Error"),
-                        message: Text(postAlertMessage),
-                        dismissButton: .default(Text("OK"))
-                    )
+                .listStyle(.plain)
+            }
+            .navigationTitle("Forum")
+            .navigationBarTitleDisplayMode(.large)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    // button to create a new post
+                    Button {
+                        showingComposePost = true
+                    } label: {
+                        Image(systemName: "square.and.pencil")
+                    }
                 }
             }
+            .sheet(isPresented: $showingComposePost) {
+                ComposePostView() // view for composing a new post
+            }
+            .alert("Error", isPresented: Binding(
+                get: { forumViewModel.errorMessage != nil },
+                set: { if !$0 { forumViewModel.errorMessage = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(forumViewModel.errorMessage ?? "")
+            }
         }
+        .applyBackgroundGradient()
     }
 }
 
 #Preview {
     ForumView()
-        .environmentObject(AuthViewModel.shared)
-        .environmentObject(UserStatsViewModel())
-        .environmentObject(ProblemsData.shared)
-        .environmentObject(ForumViewModel())
+        .environment(AuthViewModel())
+        .environment(ForumViewModel())
 }

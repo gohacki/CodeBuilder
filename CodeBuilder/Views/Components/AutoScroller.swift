@@ -23,9 +23,11 @@ struct AutoScroller: View {
     ]
 
     @Binding var path: NavigationPath // navigation state
-    @Environment(\.colorScheme) var colorScheme // light/dark mode
     @State private var currentIndex: Int = 0 // current visible tab index
     @State private var offset: CGFloat = 0 // swipe offset
+
+    /// Height of the carousel and its cards. Card width follows the screen width.
+    static let cardHeight: CGFloat = 220
 
     var body: some View {
         VStack(spacing: 20) {
@@ -46,6 +48,7 @@ struct AutoScroller: View {
                         CarouselCard(
                             tabItem: tabItem,
                             cardWidth: cardWidth,
+                            cardHeight: geometry.size.height,
                             path: $path
                         )
                     }
@@ -76,7 +79,7 @@ struct AutoScroller: View {
                         }
                 )
             }
-            .frame(height: 175)
+            .frame(height: Self.cardHeight) // the cards fill this frame exactly
             .padding(.horizontal)
 
             // page indicator
@@ -92,7 +95,6 @@ struct AutoScroller: View {
                         }
                 }
             }
-            .padding(.top, 120)
         }
     }
 }

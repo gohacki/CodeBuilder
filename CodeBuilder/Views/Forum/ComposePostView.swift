@@ -8,8 +8,8 @@
 import SwiftUI
 
 struct ComposePostView: View {
-    @EnvironmentObject var forumViewModel: ForumViewModel // forum data management
-    @EnvironmentObject var authViewModel: AuthViewModel // user authentication
+    @Environment(ForumViewModel.self) private var forumViewModel // forum data management
+    @Environment(AuthViewModel.self) private var authViewModel // user authentication
     @Environment(\.dismiss) var dismiss // dismisses the view
 
     @State private var newPostTitle: String = "" // holds the new post's title
@@ -23,7 +23,7 @@ struct ComposePostView: View {
                 TextField("Enter your question", text: $newPostTitle)
                     .padding()
                     .background(.quinary)
-                    .cornerRadius(10)
+                    .clipShape(.rect(cornerRadius: 10))
                     .padding()
 
                 Spacer()
@@ -32,25 +32,23 @@ struct ComposePostView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 // cancel button to dismiss the view
-                ToolbarItem(placement: .navigationBarLeading) {
+                ToolbarItem(placement: .topBarLeading) {
                     Button("Cancel") {
                         dismiss()
                     }
                 }
                 // post button to create the new post
-                ToolbarItem(placement: .navigationBarTrailing) {
+                ToolbarItem(placement: .topBarTrailing) {
                     Button("Post") {
                         createNewPost()
                     }
                     .disabled(newPostTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
-            .alert(isPresented: $showingAlert) {
-                Alert(
-                    title: Text("Error"),
-                    message: Text(alertMessage),
-                    dismissButton: .default(Text("OK"))
-                )
+            .alert("Error", isPresented: $showingAlert) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(alertMessage)
             }
         }
     }
@@ -74,7 +72,7 @@ struct ComposePostView: View {
         forumViewModel.addPost(
             title: trimmedTitle,
             userID: currentUser.uid,
-            displayName: currentUser.displayName ?? "Anonymous"
+            displayName: authViewModel.displayName ?? "Anonymous"
         )
 
         dismiss() // close the compose view after posting

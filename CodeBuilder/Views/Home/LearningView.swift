@@ -5,7 +5,6 @@
 //  Created by Miro Gohacki on 9/24/24.
 //
 
-import SwiftUICore
 import SwiftUI
 
 struct LearningView: View {
@@ -28,16 +27,16 @@ struct LearningView: View {
     ]
 
     var body: some View {
-        GradientBackgroundView {
-            List(articles, id: \.self) { article in
-                NavigationLink(destination: ArticleDetailView(articleTitle: article)) {
-                    Text(article)
-                        .font(.headline)
-                }
+        List(articles, id: \.self) { article in
+            NavigationLink {
+                MarkdownArticleView(articleTitle: article)
+            } label: {
+                Text(article)
+                    .font(.headline)
             }
-            .background(Color.clear) // removes the default list background
-            .scrollContentBackground(.hidden) // hides the background color behind the list
-            .navigationTitle("Learning")
         }
+        .scrollContentBackground(.hidden) // hides the default list background
+        .navigationTitle("Learning")
+        .applyBackgroundGradient()
     }
 }

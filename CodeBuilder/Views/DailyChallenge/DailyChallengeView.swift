@@ -8,13 +8,14 @@
 import SwiftUI
 
 struct DailyChallengeView: View {
-    @ObservedObject var problemsData = ProblemsData.shared // shared problems data
+    @Environment(ProblemsData.self) private var problemsData
 
     var body: some View {
         NavigationStack {
             if let dailyProblem = problemsData.dailyProblem {
                 // show the daily problem details
                 ProblemDetailView(problem: dailyProblem)
+                    .id(dailyProblem.id) // start fresh when the daily problem changes
                     .navigationBarTitleDisplayMode(.large)
             } else {
                 // fallback when no daily problem is available
@@ -29,4 +30,6 @@ struct DailyChallengeView: View {
 
 #Preview {
     DailyChallengeView()
+        .environment(ProblemsData())
+        .environment(UserStatsViewModel())
 }

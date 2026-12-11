@@ -7,10 +7,16 @@
 
 import SwiftUI
 
-struct MenuItem {
+struct MenuItem: Identifiable {
+    enum Destination: Hashable {
+        case account
+    }
+
     let title: String
     let subtitle: String?
     let iconName: String
     let color: Color
-    let destination: AnyView
+    let destination: Destination
+
+    var id: Destination { destination }
 }

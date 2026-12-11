@@ -1,59 +1,33 @@
 import SwiftUI
 
 struct HomeView: View {
-    @EnvironmentObject var authViewModel: AuthViewModel
-    @EnvironmentObject var userStatsViewModel: UserStatsViewModel
-    @Environment(\.colorScheme) var colorScheme
-    @State private var showingSignIn = false
+    @Environment(UserStatsViewModel.self) private var userStatsViewModel
     @State private var path = NavigationPath() // handles navigation within the view
-    
+
     var body: some View {
         NavigationStack(path: $path) { // navigation container
             ScrollView {
                 VStack(spacing: 20) {
-                    // profile or sign-in section
-                    if authViewModel.isSignedIn {
-                        ProfileHeaderView()
-                    } else {
-                        SignInPromptView(showingSignIn: $showingSignIn)
-                    }
-                    
+                    ProfileHeaderView()
+
                     AutoScroller(path: $path) // carousel for navigation shortcuts
-                    
+
                     // progress cards section
                     VStack(spacing: 16) {
                         Text("Your Progress")
                             .font(.headline)
-                            .foregroundColor(.primary)
+                            .foregroundStyle(.primary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal)
-                        
-                        HStack(spacing: 16) {
-                            ProgressCardView(
-                                title: "Problems Solved",
-                                value: "\(userStatsViewModel.problemsSolved)",
-                                iconName: "checkmark.seal.fill",
-                                iconColor: .green
-                            )
-                            ProgressCardView(
-                                title: "Lessons Completed",
-                                value: "0", // update dynamically when lessons are tracked
-                                iconName: "book.fill",
-                                iconColor: .orange
-                            )
-                            ProgressCardView(
-                                title: "Resume Tips Read",
-                                value: "0", // update dynamically when resume tips are tracked
-                                iconName: "briefcase.fill",
-                                iconColor: .purple
-                            )
-                        }
+
+                        ProgressCardView(
+                            title: "Problems Solved",
+                            value: "\(userStatsViewModel.problemsSolved)",
+                            iconName: "checkmark.seal.fill",
+                            iconColor: .green
+                        )
                         .padding(.horizontal)
                     }
-                }
-                .sheet(isPresented: $showingSignIn) {
-                    SignInView()
-                        .environmentObject(authViewModel)
                 }
             }
             .navigationDestination(for: TabDestination.self) { destination in
@@ -66,22 +40,14 @@ struct HomeView: View {
                     ResumeView()
                 }
             }
-            .background(
-                LinearGradient(
-                    gradient: Gradient(colors: [Color.blue.opacity(0.2), Color.purple.opacity(0.2)]),
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                .ignoresSafeArea()
-            )
+            .applyBackgroundGradient()
         }
     }
 }
 
-// profile header for signed-in users
+// profile header for the signed-in user
 struct ProfileHeaderView: View {
-    @EnvironmentObject var authViewModel: AuthViewModel
-    @Environment(\.colorScheme) var colorScheme
+    @Environment(AuthViewModel.self) private var authViewModel
 
     var body: some View {
         HStack(spacing: 16) {
@@ -89,14 +55,14 @@ struct ProfileHeaderView: View {
                 .resizable()
                 .frame(width: 50, height: 50)
                 .foregroundStyle(.blue)
-            
+
             VStack(alignment: .leading, spacing: 4) {
-                Text("Welcome, \(authViewModel.user?.displayName ?? "No Name")!")
+                Text("Welcome, \(authViewModel.displayName ?? "No Name")!")
                     .font(.title2.bold())
-                    .foregroundColor(.primary)
+                    .foregroundStyle(.primary)
                 Text("Ready to continue learning?")
                     .font(.subheadline)
-                    .foregroundColor(.secondary)
+                    .foregroundStyle(.secondary)
             }
             Spacer()
         }
@@ -111,7 +77,7 @@ struct ProgressCardView: View {
     var value: String
     var iconName: String
     var iconColor: Color
-    @Environment(\.colorScheme) var colorScheme
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         VStack(spacing: 8) {
@@ -119,18 +85,18 @@ struct ProgressCardView: View {
                 .resizable()
                 .aspectRatio(contentMode: .fit)
                 .frame(height: 30)
-                .foregroundColor(.white)
+                .foregroundStyle(.white)
                 .padding()
                 .background(iconColor)
                 .clipShape(Circle())
 
             Text(value)
                 .font(.title2.bold())
-                .foregroundColor(.primary)
+                .foregroundStyle(.primary)
 
             Text(title)
                 .font(.caption)
-                .foregroundColor(.secondary)
+                .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
@@ -147,9 +113,8 @@ struct ProgressCardView: View {
 }
 
 #Preview {
-    ContentView()
-        .environmentObject(AuthViewModel.shared)
-        .environmentObject(UserStatsViewModel())
-        .environmentObject(ProblemsData.shared)
-        .environmentObject(ForumViewModel())
+    HomeView()
+        .environment(AuthViewModel())
+        .environment(UserStatsViewModel())
+        .environment(ProblemsData())
 }

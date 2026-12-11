@@ -1,12 +1,12 @@
 import Foundation
 import FirebaseAuth
-import Combine
-import Firebase
 import FirebaseFirestore
+import Observation
+import os
 
 // MARK: - Firestore Field Keys
 // Keys for fields in the Firestore user document
-struct FirestoreKeys {
+enum FirestoreKeys {
     static let email = "email"
     static let problemsSolved = "problemsSolved"
     static let streak = "streak"
@@ -15,163 +15,102 @@ struct FirestoreKeys {
     static let displayName = "displayName"
 }
 
+/// A validation or authentication failure with a user-facing message.
+struct AuthError: LocalizedError {
+    let message: String
+    var errorDescription: String? { message }
+}
+
 // MARK: - AuthViewModel
-class AuthViewModel: ObservableObject {
-    @Published var user: User? // Current authenticated user
-    @Published var isSignedIn: Bool = false // Tracks authentication state
-    @Published var authErrorMessage: String? // Holds any authentication errors for UI
+@Observable
+@MainActor
+final class AuthViewModel {
+    private(set) var user: User? // Current authenticated user
+    private(set) var displayName: String? // Kept separately so profile updates refresh the UI
 
-    // Singleton instance for global access
-    static let shared = AuthViewModel()
+    var isSignedIn: Bool { user != nil }
+    var email: String? { user?.email }
 
-    private var authStateListenerHandle: AuthStateDidChangeListenerHandle? // Firebase auth listener
-
-    // Private initializer to enforce singleton usage
-    private init() {
-        addListeners() // Attach Firebase auth state listener
-    }
-
-    deinit {
-        removeListeners() // Detach Firebase auth state listener
-    }
+    @ObservationIgnored private var authStateListenerHandle: AuthStateDidChangeListenerHandle?
 
     // MARK: - Listener Management
 
-    // Adds an auth state listener to track user login/logout changes
-    private func addListeners() {
-        authStateListenerHandle = Auth.auth().addStateDidChangeListener { [weak self] auth, user in
-            DispatchQueue.main.async {
-                self?.user = user
-                self?.isSignedIn = user != nil
+    /// Starts tracking Firebase sign-in state. Safe to call more than once.
+    func startListening() {
+        guard authStateListenerHandle == nil else { return }
+        setUser(Auth.auth().currentUser)
+        authStateListenerHandle = Auth.auth().addStateDidChangeListener { [weak self] _, user in
+            // Firebase invokes auth state listeners on the main thread.
+            MainActor.assumeIsolated {
+                self?.setUser(user)
             }
         }
     }
 
-    // Removes the auth state listener
-    private func removeListeners() {
-        if let handle = authStateListenerHandle {
-            Auth.auth().removeStateDidChangeListener(handle)
-        }
+    private func setUser(_ user: User?) {
+        self.user = user
+        displayName = user?.displayName
     }
 
     // MARK: - Authentication Methods
+    // Each method throws an error whose localizedDescription is the message to show.
+    // The calling view owns the alert, so every error is shown exactly once.
 
     /// Signs in the user with email and password.
-    func signIn(email: String, password: String, completion: @escaping (Bool, Error?) -> Void) {
-        Auth.auth().signIn(withEmail: email, password: password) { [weak self] result, error in
-            DispatchQueue.main.async {
-                if let error = error {
-                    self?.authErrorMessage = error.localizedDescription // Capture error message
-                    completion(false, error)
-                } else if let user = result?.user {
-                    self?.user = user // Update the current user
-                    self?.isSignedIn = true // Mark user as signed in
-                    completion(true, nil)
-                } else {
-                    self?.authErrorMessage = "Unknown sign-in error."
-                    completion(false, nil)
-                }
-            }
-        }
+    func signIn(email: String, password: String) async throws {
+        let result = try await Auth.auth().signIn(withEmail: email, password: password)
+        setUser(result.user)
     }
 
     /// Signs out the current user.
-    func signOut() {
+    func signOut() throws {
         do {
-            try Auth.auth().signOut() // Attempt to sign out
-            DispatchQueue.main.async {
-                self.user = nil // Clear the current user
-                self.isSignedIn = false // Mark user as signed out
-                self.authErrorMessage = nil // Clear any auth error messages
-                print("User signed out")
-            }
-        } catch let error {
-            print("Sign out error: \(error.localizedDescription)")
-            DispatchQueue.main.async {
-                self.authErrorMessage = error.localizedDescription // Capture error message
-            }
+            try Auth.auth().signOut()
+            setUser(nil)
+        } catch {
+            Logger.app.error("Sign out error: \(error.localizedDescription)")
+            throw error
         }
     }
 
     /// Signs up a new user with email, password, and display name.
-    func signUp(email: String, password: String, displayName: String, completion: @escaping (Bool, Error?) -> Void) {
+    func signUp(email: String, password: String, displayName: String) async throws {
         // Input Validation
         guard isValidEmail(email) else {
-            DispatchQueue.main.async {
-                self.authErrorMessage = "Invalid email format."
-                completion(false, nil)
-            }
-            return
+            throw AuthError(message: "Invalid email format.")
         }
-
         guard isValidPassword(password) else {
-            DispatchQueue.main.async {
-                self.authErrorMessage = "Password must be at least 6 characters."
-                completion(false, nil)
-            }
-            return
+            throw AuthError(message: "Password must be at least 6 characters.")
         }
-
         guard isValidDisplayName(displayName) else {
-            DispatchQueue.main.async {
-                self.authErrorMessage = "Display name cannot be empty."
-                completion(false, nil)
-            }
-            return
+            throw AuthError(message: "Display name cannot be empty.")
         }
 
-        Auth.auth().createUser(withEmail: email, password: password) { [weak self] result, error in
-            DispatchQueue.main.async {
-                if let error = error {
-                    print("Sign up error: \(error.localizedDescription)")
-                    self?.authErrorMessage = error.localizedDescription // Capture error message
-                    completion(false, error)
-                } else if let user = result?.user {
-                    let changeRequest = user.createProfileChangeRequest()
-                    changeRequest.displayName = displayName // Update user profile display name
-                    changeRequest.commitChanges { [weak self] error in
-                        if let error = error {
-                            print("Profile update error: \(error.localizedDescription)")
-                            self?.authErrorMessage = error.localizedDescription // Capture error message
-                            completion(false, error)
-                        } else {
-                            self?.user = Auth.auth().currentUser // Update the current user
-                            self?.isSignedIn = true // Mark user as signed in
-                            print("User signed up and profile updated")
-                            self?.createUserProfileInFirestore() // Create Firestore profile
-                            completion(true, nil)
-                        }
-                    }
-                } else {
-                    self?.authErrorMessage = "Unknown sign-up error."
-                    completion(false, nil)
-                }
-            }
-        }
+        let result = try await Auth.auth().createUser(withEmail: email, password: password)
+        let changeRequest = result.user.createProfileChangeRequest()
+        changeRequest.displayName = displayName
+        try await changeRequest.commitChanges()
+        setUser(Auth.auth().currentUser)
+        await createUserProfileInFirestore()
     }
 
     // MARK: - User Profile Management
 
     /// Creates or updates the user profile in Firestore.
-    private func createUserProfileInFirestore() {
-        guard let userID = Auth.auth().currentUser?.uid else { return }
-        let db = Firestore.firestore()
-        let userRef = db.collection("users").document(userID)
+    private func createUserProfileInFirestore() async {
+        guard let currentUser = Auth.auth().currentUser else { return }
+        let userRef = Firestore.firestore().collection("users").document(currentUser.uid)
 
-        userRef.setData([
-            FirestoreKeys.email: Auth.auth().currentUser?.email ?? "",
-            FirestoreKeys.problemsSolved: 0,
-            FirestoreKeys.streak: 0,
-            FirestoreKeys.lastProblemSolvedDate: Timestamp(date: Date())
-        ], merge: true) { [weak self] error in
-            if let error = error {
-                print("Error adding/updating user in Firestore: \(error.localizedDescription)")
-                DispatchQueue.main.async {
-                    self?.authErrorMessage = "Failed to create user profile." // Capture error message
-                }
-            } else {
-                print("User profile created/updated in Firestore!")
-            }
+        do {
+            try await userRef.setData([
+                FirestoreKeys.email: currentUser.email ?? "",
+                FirestoreKeys.problemsSolved: 0,
+                FirestoreKeys.streak: 0,
+                FirestoreKeys.lastProblemSolvedDate: Timestamp(date: Date())
+            ], merge: true)
+        } catch {
+            // The account exists and is signed in; the stats document is created on first solve.
+            Logger.app.error("Error adding/updating user in Firestore: \(error.localizedDescription)")
         }
     }
 
@@ -186,11 +125,11 @@ class AuthViewModel: ObservableObject {
 
     /// Validates that the password is at least 6 characters long.
     private func isValidPassword(_ password: String) -> Bool {
-        return password.count >= 6
+        password.count >= 6
     }
 
     /// Validates that the display name is not empty.
     private func isValidDisplayName(_ displayName: String) -> Bool {
-        return !displayName.trimmingCharacters(in: .whitespaces).isEmpty
+        !displayName.trimmingCharacters(in: .whitespaces).isEmpty
     }
 }

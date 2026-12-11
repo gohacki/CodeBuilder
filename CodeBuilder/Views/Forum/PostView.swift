@@ -10,8 +10,6 @@ import SwiftUI
 struct PostView: View {
     var post: Post
     @State private var isReplying: Bool = false // tracks whether the reply input is visible
-    @EnvironmentObject var forumViewModel: ForumViewModel
-    @EnvironmentObject var authViewModel: AuthViewModel
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -20,13 +18,13 @@ struct PostView: View {
                 Image(systemName: "person.circle.fill")
                     .resizable()
                     .frame(width: 40, height: 40)
-                    .foregroundColor(UserColor.color(for: post.userID))
+                    .foregroundStyle(UserColor.color(for: post.userID))
                 VStack(alignment: .leading) {
                     Text(post.displayName)
                         .font(.headline)
-                    Text(post.timestamp, style: .date)
+                    Text(post.timestamp, format: .dateTime.month(.abbreviated).day().year().hour().minute())
                         .font(.subheadline)
-                        .foregroundColor(.gray)
+                        .foregroundStyle(.gray)
                 }
                 Spacer()
             }
@@ -46,14 +44,14 @@ struct PostView: View {
                         Text("Reply")
                     }
                 }
-                .buttonStyle(BorderlessButtonStyle())
-                .foregroundColor(.blue)
+                .buttonStyle(.borderless)
+                .foregroundStyle(.blue)
 
                 Spacer()
 
                 Text("\(post.replies.count) Replies")
                     .font(.subheadline)
-                    .foregroundColor(.gray)
+                    .foregroundStyle(.gray)
             }
 
             // list of replies
@@ -69,8 +67,6 @@ struct PostView: View {
                 InlineReplyView(post: post) {
                     isReplying = false // close the reply input after submitting
                 }
-                .environmentObject(forumViewModel)
-                .environmentObject(authViewModel)
             }
         }
         .padding()

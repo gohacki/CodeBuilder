@@ -11,8 +11,8 @@ struct InlineReplyView: View {
     var post: Post // the post to which the reply is being added
     var onReplySubmitted: () -> Void // callback to notify parent view after submission
 
-    @EnvironmentObject var forumViewModel: ForumViewModel
-    @EnvironmentObject var authViewModel: AuthViewModel
+    @Environment(ForumViewModel.self) private var forumViewModel
+    @Environment(AuthViewModel.self) private var authViewModel
     @State private var replyContent: String = "" // holds the reply text
     @State private var showingAlert: Bool = false
     @State private var alertMessage: String = ""
@@ -24,24 +24,29 @@ struct InlineReplyView: View {
             TextField("Write a reply...", text: $replyContent)
                 .padding(8)
                 .background(.quinary)
-                .cornerRadius(8)
+                .clipShape(.rect(cornerRadius: 8))
 
             HStack {
                 Spacer()
                 // submit button
-                Button(action: {
+                Button {
                     submitReply()
-                }) {
+                } label: {
                     Text("Submit")
                         .font(.subheadline)
                         .padding(8)
                         .background(Color.blue)
-                        .foregroundColor(.white)
-                        .cornerRadius(8)
+                        .foregroundStyle(.white)
+                        .clipShape(.rect(cornerRadius: 8))
                 }
             }
         }
         .padding(.horizontal)
+        .alert(alertTitle, isPresented: $showingAlert) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(alertMessage)
+        }
     }
 
     // validates and submits the reply
@@ -69,7 +74,7 @@ struct InlineReplyView: View {
             to: post,
             content: trimmedReply,
             userID: currentUser.uid,
-            displayName: currentUser.displayName ?? "Anonymous"
+            displayName: authViewModel.displayName ?? "Anonymous"
         )
 
         // clear the input and notify parent view

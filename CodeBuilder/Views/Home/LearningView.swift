@@ -5,7 +5,6 @@
 //  Created by Miro Gohacki on 9/24/24.
 //
 
-import SwiftUICore
 import SwiftUI
 
 struct LearningView: View {

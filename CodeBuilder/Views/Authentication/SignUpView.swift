@@ -3,81 +3,78 @@
 import SwiftUI
 
 struct SignUpView: View {
-    @Environment(AuthViewModel.self) private var authViewModel // authentication logic
-    @Environment(\.dismiss) private var dismiss // dismisses the view
-    @State private var email = "" // user input: email
-    @State private var password = "" // user input: password
-    @State private var displayName = "" // user input: display name
+    private enum Field { case name, email, password }
+
+    @Environment(AuthViewModel.self) private var authViewModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var email = ""
+    @State private var password = ""
+    @State private var displayName = ""
+    @State private var isWorking = false
     @State private var errorMessage: String? // the error being shown, if any
+    @FocusState private var focusedField: Field?
 
     var body: some View {
         NavigationStack {
-            VStack {
-                Spacer()
+            ScrollView {
+                VStack(spacing: 32) {
+                    AppLogoHeader(title: "Create Account", subtitle: "Track your progress and join the forum.")
+                        .padding(.top, 24)
 
-                // app logo
-                Image("Logo")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 150, height: 150)
-                    .clipShape(.rect(cornerRadius: 40))
+                    VStack(spacing: 12) {
+                        TextField("Display Name", text: $displayName)
+                            .textContentType(.nickname)
+                            .focused($focusedField, equals: .name)
+                            .submitLabel(.next)
+                            .onSubmit { focusedField = .email }
+                            .authFieldStyle()
 
-                Text("Create Account")
-                    .font(.largeTitle)
-                    .bold()
-                    .padding(.bottom, 20)
+                        TextField("Email", text: $email)
+                            .keyboardType(.emailAddress)
+                            .textContentType(.username)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .focused($focusedField, equals: .email)
+                            .submitLabel(.next)
+                            .onSubmit { focusedField = .password }
+                            .authFieldStyle()
 
-                // input fields
-                VStack(spacing: 16) {
-                    TextField("Display Name", text: $displayName)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .padding()
-                        .background(Color(.quaternarySystemFill))
-                        .clipShape(.rect(cornerRadius: 10))
-                        .padding(.horizontal)
-
-                    TextField("Email", text: $email)
-                        .keyboardType(.emailAddress)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .padding()
-                        .background(Color(.quaternarySystemFill))
-                        .clipShape(.rect(cornerRadius: 10))
-                        .padding(.horizontal)
-
-                    SecureField("Password", text: $password)
-                        .padding()
-                        .background(Color(.quaternarySystemFill))
-                        .clipShape(.rect(cornerRadius: 10))
-                        .padding(.horizontal)
-                }
-                .padding(.bottom, 20)
-
-                // sign-up button
-                Button("Sign Up") {
-                    Task {
-                        do {
-                            try await authViewModel.signUp(email: email, password: password, displayName: displayName)
-                            email = ""
-                            password = ""
-                            displayName = ""
-                        } catch {
-                            errorMessage = error.localizedDescription
-                        }
+                        SecureField("Password (at least 6 characters)", text: $password)
+                            .textContentType(.newPassword)
+                            .focused($focusedField, equals: .password)
+                            .submitLabel(.join)
+                            .onSubmit(signUp)
+                            .authFieldStyle()
                     }
-                }
-                .buttonStyle(.borderedProminent)
-                .clipShape(.rect(cornerRadius: 10))
-                .padding(.horizontal)
-                .padding(.bottom, 10)
 
-                Spacer()
+                    Button(action: signUp) {
+                        Group {
+                            if isWorking {
+                                ProgressView()
+                            } else {
+                                Text("Create Account")
+                            }
+                        }
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .buttonBorderShape(.capsule)
+                    .controlSize(.large)
+                    .disabled(isWorking)
+                }
+                .padding(.horizontal, 24)
+                .frame(maxWidth: 440)
+                .frame(maxWidth: .infinity)
             }
-            .navigationTitle("Sign Up")
-            .navigationBarTitleDisplayMode(.inline)
-            // alert for error messages
-            .alert("Error", isPresented: Binding(
+            .scrollDismissesKeyboard(.interactively)
+            .background(Color(.systemGroupedBackground))
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
+            .alert("Couldn't Create Account", isPresented: Binding(
                 get: { errorMessage != nil },
                 set: { if !$0 { errorMessage = nil } } // clear when dismissed
             )) {
@@ -92,7 +89,23 @@ struct SignUpView: View {
                 }
             }
         }
-        .applyBackgroundGradient()
+    }
+
+    private func signUp() {
+        guard !isWorking else { return }
+        isWorking = true
+        Task {
+            defer { isWorking = false }
+            do {
+                try await authViewModel.signUp(
+                    email: email.trimmingCharacters(in: .whitespaces),
+                    password: password,
+                    displayName: displayName.trimmingCharacters(in: .whitespaces)
+                )
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
     }
 }
 

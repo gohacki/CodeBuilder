@@ -15,13 +15,18 @@ enum FirestoreKeys {
     static let displayName = "displayName"
 }
 
+/// A validation or authentication failure with a user-facing message.
+struct AuthError: LocalizedError {
+    let message: String
+    var errorDescription: String? { message }
+}
+
 // MARK: - AuthViewModel
 @Observable
 @MainActor
 final class AuthViewModel {
     private(set) var user: User? // Current authenticated user
     private(set) var displayName: String? // Kept separately so profile updates refresh the UI
-    var authErrorMessage: String? // Holds any authentication errors for UI
 
     var isSignedIn: Bool { user != nil }
     var email: String? { user?.email }
@@ -48,64 +53,45 @@ final class AuthViewModel {
     }
 
     // MARK: - Authentication Methods
+    // Each method throws an error whose localizedDescription is the message to show.
+    // The calling view owns the alert, so every error is shown exactly once.
 
     /// Signs in the user with email and password.
-    @discardableResult
-    func signIn(email: String, password: String) async -> Bool {
-        do {
-            let result = try await Auth.auth().signIn(withEmail: email, password: password)
-            setUser(result.user)
-            return true
-        } catch {
-            authErrorMessage = error.localizedDescription
-            return false
-        }
+    func signIn(email: String, password: String) async throws {
+        let result = try await Auth.auth().signIn(withEmail: email, password: password)
+        setUser(result.user)
     }
 
     /// Signs out the current user.
-    func signOut() {
+    func signOut() throws {
         do {
             try Auth.auth().signOut()
             setUser(nil)
-            authErrorMessage = nil
         } catch {
             Logger.app.error("Sign out error: \(error.localizedDescription)")
-            authErrorMessage = error.localizedDescription
+            throw error
         }
     }
 
     /// Signs up a new user with email, password, and display name.
-    @discardableResult
-    func signUp(email: String, password: String, displayName: String) async -> Bool {
+    func signUp(email: String, password: String, displayName: String) async throws {
         // Input Validation
         guard isValidEmail(email) else {
-            authErrorMessage = "Invalid email format."
-            return false
+            throw AuthError(message: "Invalid email format.")
         }
-
         guard isValidPassword(password) else {
-            authErrorMessage = "Password must be at least 6 characters."
-            return false
+            throw AuthError(message: "Password must be at least 6 characters.")
         }
-
         guard isValidDisplayName(displayName) else {
-            authErrorMessage = "Display name cannot be empty."
-            return false
+            throw AuthError(message: "Display name cannot be empty.")
         }
 
-        do {
-            let result = try await Auth.auth().createUser(withEmail: email, password: password)
-            let changeRequest = result.user.createProfileChangeRequest()
-            changeRequest.displayName = displayName
-            try await changeRequest.commitChanges()
-            setUser(Auth.auth().currentUser)
-            await createUserProfileInFirestore()
-            return true
-        } catch {
-            Logger.app.error("Sign up error: \(error.localizedDescription)")
-            authErrorMessage = error.localizedDescription
-            return false
-        }
+        let result = try await Auth.auth().createUser(withEmail: email, password: password)
+        let changeRequest = result.user.createProfileChangeRequest()
+        changeRequest.displayName = displayName
+        try await changeRequest.commitChanges()
+        setUser(Auth.auth().currentUser)
+        await createUserProfileInFirestore()
     }
 
     // MARK: - User Profile Management
@@ -123,8 +109,8 @@ final class AuthViewModel {
                 FirestoreKeys.lastProblemSolvedDate: Timestamp(date: Date())
             ], merge: true)
         } catch {
+            // The account exists and is signed in; the stats document is created on first solve.
             Logger.app.error("Error adding/updating user in Firestore: \(error.localizedDescription)")
-            authErrorMessage = "Failed to create user profile."
         }
     }
 

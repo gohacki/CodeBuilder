@@ -8,8 +8,7 @@ struct SignInView: View {
     @State private var email = ""
     @State private var password = ""
     @State private var showingSignUp = false
-    @State private var showingAlert = false
-    @State private var alertMessage = ""
+    @State private var errorMessage: String? // the error being shown, if any
 
     var body: some View {
         VStack {
@@ -47,12 +46,12 @@ struct SignInView: View {
 
             Button("Sign In") {
                 Task {
-                    if await authViewModel.signIn(email: email, password: password) {
+                    do {
+                        try await authViewModel.signIn(email: email, password: password)
                         email = ""
                         password = ""
-                    } else {
-                        alertMessage = authViewModel.authErrorMessage ?? "An unknown error occurred."
-                        showingAlert = true
+                    } catch {
+                        errorMessage = error.localizedDescription
                     }
                 }
             }
@@ -78,15 +77,13 @@ struct SignInView: View {
         .navigationTitle("Sign In")
         .navigationBarTitleDisplayMode(.inline)
         .applyBackgroundGradient()
-        .alert("Error", isPresented: $showingAlert) {
+        .alert("Error", isPresented: Binding(
+            get: { errorMessage != nil },
+            set: { if !$0 { errorMessage = nil } } // clear when dismissed
+        )) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text(alertMessage)
-        }
-        .onChange(of: authViewModel.authErrorMessage) { _, errorMessage in
-            if errorMessage != nil {
-                showingAlert = true
-            }
+            Text(errorMessage ?? "")
         }
         .onChange(of: authViewModel.isSignedIn) { _, isSignedIn in
             if isSignedIn {

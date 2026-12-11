@@ -10,6 +10,7 @@ import SwiftUI
 struct AccountView: View {
     @Environment(AuthViewModel.self) private var authViewModel
     @Environment(UserStatsViewModel.self) private var userStatsViewModel
+    @State private var signOutError: String?
 
     var body: some View {
         NavigationStack {
@@ -55,7 +56,11 @@ struct AccountView: View {
                         Section {
                             // logs the user out
                             Button {
-                                authViewModel.signOut()
+                                do {
+                                    try authViewModel.signOut()
+                                } catch {
+                                    signOutError = error.localizedDescription
+                                }
                             } label: {
                                 Text("Sign Out")
                                     .frame(maxWidth: .infinity)
@@ -68,6 +73,14 @@ struct AccountView: View {
                 .navigationTitle("CodeBuilder Account")
                 .navigationBarTitleDisplayMode(.inline)
                 .scrollContentBackground(.hidden)
+                .alert("Error", isPresented: Binding(
+                    get: { signOutError != nil },
+                    set: { if !$0 { signOutError = nil } }
+                )) {
+                    Button("OK", role: .cancel) {}
+                } message: {
+                    Text(signOutError ?? "")
+                }
             }
             .applyBackgroundGradient()
     }

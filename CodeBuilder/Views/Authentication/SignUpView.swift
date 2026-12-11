@@ -8,8 +8,7 @@ struct SignUpView: View {
     @State private var email = "" // user input: email
     @State private var password = "" // user input: password
     @State private var displayName = "" // user input: display name
-    @State private var showingAlert = false // tracks if alert is shown
-    @State private var alertMessage = "" // message to display in the alert
+    @State private var errorMessage: String? // the error being shown, if any
 
     var body: some View {
         NavigationStack {
@@ -58,13 +57,13 @@ struct SignUpView: View {
                 // sign-up button
                 Button("Sign Up") {
                     Task {
-                        if await authViewModel.signUp(email: email, password: password, displayName: displayName) {
+                        do {
+                            try await authViewModel.signUp(email: email, password: password, displayName: displayName)
                             email = ""
                             password = ""
                             displayName = ""
-                        } else {
-                            alertMessage = authViewModel.authErrorMessage ?? "An unknown error occurred."
-                            showingAlert = true
+                        } catch {
+                            errorMessage = error.localizedDescription
                         }
                     }
                 }
@@ -78,16 +77,13 @@ struct SignUpView: View {
             .navigationTitle("Sign Up")
             .navigationBarTitleDisplayMode(.inline)
             // alert for error messages
-            .alert("Error", isPresented: $showingAlert) {
+            .alert("Error", isPresented: Binding(
+                get: { errorMessage != nil },
+                set: { if !$0 { errorMessage = nil } } // clear when dismissed
+            )) {
                 Button("OK", role: .cancel) {}
             } message: {
-                Text(alertMessage)
-            }
-            // listens for errors from the authViewModel
-            .onChange(of: authViewModel.authErrorMessage) { _, errorMessage in
-                if errorMessage != nil {
-                    showingAlert = true
-                }
+                Text(errorMessage ?? "")
             }
             // automatically dismisses the view when the user is signed in
             .onChange(of: authViewModel.isSignedIn) { _, isSignedIn in

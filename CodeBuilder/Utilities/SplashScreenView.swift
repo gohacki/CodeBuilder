@@ -9,7 +9,6 @@ import SwiftUI
 
 struct SplashScreenView: View {
     @State private var isActive = false // tracks whether to transition to the main content view
-    @Environment(\.colorScheme) var colorScheme // detects the current color scheme (light/dark)
 
     var body: some View {
         if isActive {
@@ -21,30 +20,21 @@ struct SplashScreenView: View {
                     .resizable()
                     .scaledToFit()
                     .frame(width: 200, height: 200)
-                    .cornerRadius(40)
+                    .clipShape(.rect(cornerRadius: 40))
 
                 // displays the app's title
                 Text("CodeBuilder")
                     .font(.largeTitle)
                     .fontWeight(.bold)
-                    .foregroundColor(.primary)
+                    .foregroundStyle(.primary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity) // centers content
-            .background(
-                // adds a gradient background
-                LinearGradient(
-                    gradient: Gradient(colors: [Color.blue.opacity(0.2), Color.purple.opacity(0.2)]),
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                .ignoresSafeArea() // extends gradient to fill the screen
-            )
-            .onAppear {
+            .applyBackgroundGradient()
+            .task {
                 // transitions to the main content view after 2 seconds
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-                    withAnimation {
-                        self.isActive = true
-                    }
+                try? await Task.sleep(for: .seconds(2))
+                withAnimation {
+                    isActive = true
                 }
             }
         }
@@ -52,5 +42,5 @@ struct SplashScreenView: View {
 }
 
 #Preview {
-  SplashScreenView() // previews the splash screen
+    SplashScreenView()
 }

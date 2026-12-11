@@ -20,7 +20,7 @@ struct CarouselCard: View {
                 .resizable()
                 .aspectRatio(contentMode: .fit)
                 .frame(width: 65, height: 65)
-                .foregroundColor(.white)
+                .foregroundStyle(.white)
                 .padding()
                 .background(tabItem.color) // icon background color
                 .clipShape(RoundedRectangle(cornerRadius: 16))
@@ -28,7 +28,7 @@ struct CarouselCard: View {
             // card title
             Text(tabItem.title)
                 .font(.headline)
-                .foregroundColor(.primary)
+                .foregroundStyle(.primary)
         }
         .frame(width: cardWidth - 50, height: 250)
         .padding(25)
@@ -59,7 +59,7 @@ struct CarouselCard: View {
     let samplePath = Binding.constant(NavigationPath()) // mock navigation path
     let sampleCardWidth: CGFloat = 300 // mock card width
 
-    return CarouselCard(
+    CarouselCard(
         tabItem: sampleTabItem,
         cardWidth: sampleCardWidth,
         path: samplePath

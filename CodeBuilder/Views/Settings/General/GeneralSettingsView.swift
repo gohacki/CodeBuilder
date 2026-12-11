@@ -7,8 +7,8 @@
 import SwiftUI
 
 struct GeneralSettingsView: View {
-    @EnvironmentObject var authViewModel: AuthViewModel // access authentication details
-    @EnvironmentObject var userStatsViewModel: UserStatsViewModel // access user stats
+    @Environment(AuthViewModel.self) private var authViewModel // access authentication details
+    @Environment(UserStatsViewModel.self) private var userStatsViewModel // access user stats
 
     var body: some View {
         List {
@@ -18,7 +18,7 @@ struct GeneralSettingsView: View {
                 NavigationLink(destination: PreferencesView()) {
                     HStack {
                         Image(systemName: "info.square.fill")
-                            .foregroundColor(.gray)
+                            .foregroundStyle(.gray)
                         Text("About")
                     }
                 }
@@ -27,7 +27,7 @@ struct GeneralSettingsView: View {
                 NavigationLink(destination: PreferencesView()) {
                     HStack {
                         Image(systemName: "globe")
-                            .foregroundColor(.blue)
+                            .foregroundStyle(.blue)
                         Text("Language")
                     }
                 }
@@ -36,7 +36,7 @@ struct GeneralSettingsView: View {
                 NavigationLink(destination: PreferencesView()) {
                     HStack {
                         Image(systemName: "bell.badge.fill")
-                            .foregroundColor(.red)
+                            .foregroundStyle(.red)
                         Text("Notifications")
                     }
                 }
@@ -45,7 +45,7 @@ struct GeneralSettingsView: View {
                 NavigationLink(destination: PreferencesView()) {
                     HStack {
                         Image(systemName: "speaker.wave.3.fill")
-                            .foregroundColor(.pink)
+                            .foregroundStyle(.pink)
                         Text("Sounds & Haptics")
                     }
                 }
@@ -54,13 +54,13 @@ struct GeneralSettingsView: View {
                 NavigationLink(destination: PreferencesView()) {
                     HStack {
                         Image(systemName: "widget.small")
-                            .foregroundColor(.orange)
+                            .foregroundStyle(.orange)
                         Text("Widgets")
                     }
                 }
             }
         }
-        .listStyle(InsetGroupedListStyle()) // group style for the list
+        .listStyle(.insetGrouped) // group style for the list
         .navigationTitle("General Settings") // title for the screen
         .navigationBarTitleDisplayMode(.inline) // display title in a compact style
     }
@@ -68,6 +68,6 @@ struct GeneralSettingsView: View {
 
 #Preview {
     GeneralSettingsView()
-        .environmentObject(AuthViewModel.shared)
-        .environmentObject(UserStatsViewModel())
+        .environment(AuthViewModel())
+        .environment(UserStatsViewModel())
 }

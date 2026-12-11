@@ -16,17 +16,17 @@ struct ReplyView: View {
             Image(systemName: "person.circle.fill")
                 .resizable()
                 .frame(width: 30, height: 30)
-                .foregroundColor(UserColor.color(for: reply.userID))
+                .foregroundStyle(UserColor.color(for: reply.userID))
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(reply.displayName) // user's name
                     .font(.subheadline)
-                    .foregroundColor(.blue)
+                    .foregroundStyle(.blue)
                 Text(reply.content) // reply content
                     .font(.body)
                 Text(reply.timestamp, style: .time) // formatted timestamp
                     .font(.caption)
-                    .foregroundColor(.gray)
+                    .foregroundStyle(.gray)
             }
             Spacer() // pushes content to the left
         }

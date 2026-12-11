@@ -7,123 +7,99 @@
 
 import Foundation
 import FirebaseAuth
-import Combine
-import Firebase
 import FirebaseFirestore
+import Observation
+import os
 
-class UserStatsViewModel: ObservableObject {
-    @Published var problemsSolved: Int = 0 // total problems solved
-    @Published var streak: Int = 0 // current streak of consecutive days
-    @Published var solvedProblemIDs: [String] = [] // list of solved problem IDs
+@Observable
+@MainActor
+final class UserStatsViewModel {
+    private(set) var problemsSolved: Int = 0 // total problems solved
+    private(set) var streak: Int = 0 // current streak of consecutive days
+    private(set) var solvedProblemIDs: [String] = [] // list of solved problem IDs
 
-    private var db = Firestore.firestore() // Firestore database reference
+    private var db: Firestore { Firestore.firestore() }
 
     private var userID: String? {
-        return Auth.auth().currentUser?.uid // current user's ID
+        Auth.auth().currentUser?.uid // current user's ID
     }
-    
+
     // MARK: - Problem Solved Handling
-    
+
     /// Records a solved problem and updates Firestore.
-    func problemSolved(problemID: UUID) {
-        guard let userID = userID else {
-            print("No user is signed in.")
-            return
-        }
-        
+    func problemSolved(problemID: UUID) async {
+        guard let userID else { return }
+
         let userRef = db.collection("users").document(userID)
         let currentDate = Date()
-        
-        db.runTransaction { (transaction, errorPointer) -> Any? in
-            do {
-                let document = try transaction.getDocument(userRef)
-                
-                if let data = document.data() {
-                    // update solved problems and streak
-                    var existingSolvedProblemIDs = data[FirestoreKeys.solvedProblemIDs] as? [String] ?? []
-                    if existingSolvedProblemIDs.contains(problemID.uuidString) {
-                        print("Problem already solved. No increment.")
-                        return nil
+        let email = Auth.auth().currentUser?.email ?? ""
+
+        do {
+            _ = try await db.runTransaction { transaction, errorPointer -> Any? in
+                do {
+                    let document = try transaction.getDocument(userRef)
+
+                    if let data = document.data() {
+                        // update solved problems and streak
+                        var existingSolvedProblemIDs = data[FirestoreKeys.solvedProblemIDs] as? [String] ?? []
+                        if existingSolvedProblemIDs.contains(problemID.uuidString) {
+                            return nil // already solved, no increment
+                        }
+
+                        var problemsSolved = data[FirestoreKeys.problemsSolved] as? Int ?? 0
+                        var streak = data[FirestoreKeys.streak] as? Int ?? 0
+                        let lastSolvedDate = (data[FirestoreKeys.lastProblemSolvedDate] as? Timestamp)?.dateValue() ?? Date(timeIntervalSince1970: 0)
+
+                        let daysDifference = Calendar.current.dateComponents([.day], from: lastSolvedDate, to: currentDate).day ?? 0
+                        if daysDifference == 1 {
+                            streak += 1
+                        } else if daysDifference > 1 {
+                            streak = 1
+                        }
+
+                        problemsSolved += 1
+                        existingSolvedProblemIDs.append(problemID.uuidString)
+
+                        transaction.updateData([
+                            FirestoreKeys.problemsSolved: problemsSolved,
+                            FirestoreKeys.streak: streak,
+                            FirestoreKeys.lastProblemSolvedDate: Timestamp(date: currentDate),
+                            FirestoreKeys.solvedProblemIDs: existingSolvedProblemIDs
+                        ], forDocument: userRef)
+                    } else {
+                        // create a new document if it doesn't exist
+                        transaction.setData([
+                            FirestoreKeys.email: email,
+                            FirestoreKeys.problemsSolved: 1,
+                            FirestoreKeys.streak: 1,
+                            FirestoreKeys.lastProblemSolvedDate: Timestamp(date: currentDate),
+                            FirestoreKeys.solvedProblemIDs: [problemID.uuidString]
+                        ], forDocument: userRef)
                     }
-                    
-                    var problemsSolved = data[FirestoreKeys.problemsSolved] as? Int ?? 0
-                    var streak = data[FirestoreKeys.streak] as? Int ?? 0
-                    let lastSolvedDate = (data[FirestoreKeys.lastProblemSolvedDate] as? Timestamp)?.dateValue() ?? Date(timeIntervalSince1970: 0)
-
-                    let daysDifference = Calendar.current.dateComponents([.day], from: lastSolvedDate, to: currentDate).day ?? 0
-                    if daysDifference == 1 {
-                        streak += 1
-                    } else if daysDifference > 1 {
-                        streak = 1
-                    }
-
-                    problemsSolved += 1
-                    existingSolvedProblemIDs.append(problemID.uuidString)
-
-                    // Update Firestore
-                    transaction.updateData([
-                        FirestoreKeys.problemsSolved: problemsSolved,
-                        FirestoreKeys.streak: streak,
-                        FirestoreKeys.lastProblemSolvedDate: Timestamp(date: currentDate),
-                        FirestoreKeys.solvedProblemIDs: existingSolvedProblemIDs
-                    ], forDocument: userRef)
-                } else {
-                    // create a new document if it doesn't exist
-                    transaction.setData([
-                        FirestoreKeys.email: Auth.auth().currentUser?.email ?? "",
-                        FirestoreKeys.problemsSolved: 1,
-                        FirestoreKeys.streak: 1,
-                        FirestoreKeys.lastProblemSolvedDate: Timestamp(date: currentDate),
-                        FirestoreKeys.solvedProblemIDs: [problemID.uuidString]
-                    ], forDocument: userRef)
+                } catch {
+                    errorPointer?.pointee = error as NSError
                 }
-            } catch let error {
-                print("Transaction failed: \(error.localizedDescription)")
-                errorPointer?.pointee = error as NSError
                 return nil
             }
-            return nil
-        } completion: { [weak self] (result, error) in
-            if let error = error {
-                print("Transaction failed: \(error.localizedDescription)")
-            } else {
-                print("Transaction completed successfully")
-                self?.fetchUserStats() // refresh stats
-            }
+            await fetchUserStats() // refresh stats
+        } catch {
+            Logger.app.error("Transaction failed: \(error.localizedDescription)")
         }
     }
-    
+
     // MARK: - Fetching User Statistics
-    
+
     /// Fetches user stats from Firestore.
-    func fetchUserStats() {
-        guard let userID = userID else { return }
-        let userRef = db.collection("users").document(userID)
-        
-        userRef.getDocument { [weak self] (document, error) in
-            guard let self = self else { return }
-            
-            if let error = error {
-                print("Error fetching user stats: \(error.localizedDescription)")
-                return
-            }
-            
-            guard let document = document, document.exists, let data = document.data() else {
-                print("User stats not found")
-                return
-            }
-            
-            DispatchQueue.main.async {
-                self.problemsSolved = data[FirestoreKeys.problemsSolved] as? Int ?? 0
-                self.streak = data[FirestoreKeys.streak] as? Int ?? 0
-                self.solvedProblemIDs = data[FirestoreKeys.solvedProblemIDs] as? [String] ?? []
-            }
+    func fetchUserStats() async {
+        guard let userID else { return }
+        do {
+            let document = try await db.collection("users").document(userID).getDocument()
+            guard document.exists, let data = document.data() else { return }
+            problemsSolved = data[FirestoreKeys.problemsSolved] as? Int ?? 0
+            streak = data[FirestoreKeys.streak] as? Int ?? 0
+            solvedProblemIDs = data[FirestoreKeys.solvedProblemIDs] as? [String] ?? []
+        } catch {
+            Logger.app.error("Error fetching user stats: \(error.localizedDescription)")
         }
-    }
-    
-    // MARK: - Initialization
-    
-    init() {
-        fetchUserStats() // load stats on initialization
     }
 }

@@ -14,10 +14,10 @@ struct CodeBlockView: View {
     var body: some View {
         Text(code)
             .font(.system(.body, design: .monospaced)) // monospaced font for code readability
-            .foregroundColor(.primary)
+            .foregroundStyle(.primary)
             .padding()
             .background(backgroundColor) // customizable background color
-            .cornerRadius(5)
+            .clipShape(.rect(cornerRadius: 5))
             .overlay(
                 RoundedRectangle(cornerRadius: 5) // border styling
                     .stroke(Color.gray.opacity(0.5), lineWidth: 1)

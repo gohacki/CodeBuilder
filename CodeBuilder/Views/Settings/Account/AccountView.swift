@@ -8,12 +8,11 @@
 import SwiftUI
 
 struct AccountView: View {
-    @EnvironmentObject var authViewModel: AuthViewModel
-    @EnvironmentObject var userStatsViewModel: UserStatsViewModel
+    @Environment(AuthViewModel.self) private var authViewModel
+    @Environment(UserStatsViewModel.self) private var userStatsViewModel
 
     var body: some View {
-        GradientBackgroundView {
-            NavigationStack {
+        NavigationStack {
                 VStack(spacing: 12) {
                     Image(systemName: "person.fill")
                         .resizable()
@@ -22,16 +21,16 @@ struct AccountView: View {
                         .padding(.top, 25)
 
                     VStack(spacing: 2) {
-                        Text(authViewModel.user?.displayName ?? "No Name")
+                        Text(authViewModel.displayName ?? "No Name")
                             .font(.system(size: 28, weight: .semibold))
-                        Text(verbatim: authViewModel.user?.email ?? "No Email")
+                        Text(verbatim: authViewModel.email ?? "No Email")
                             .font(.system(size: 18))
-                            .foregroundColor(.gray)
+                            .foregroundStyle(.gray)
                         
                         // show how many problems the user has solved
                         Text("Problems Solved: \(userStatsViewModel.problemsSolved)")
                             .font(.system(size: 18))
-                            .foregroundColor(.blue)
+                            .foregroundStyle(.blue)
                             .padding(.top, 5)
                     }
 
@@ -40,14 +39,14 @@ struct AccountView: View {
                             NavigationLink(destination: Text("Personal Information")) {
                                 HStack {
                                     Image(systemName: "person.text.rectangle.fill")
-                                        .foregroundColor(.blue)
+                                        .foregroundStyle(.blue)
                                     Text("Personal Information")
                                 }
                             }
                             NavigationLink(destination: Text("Subscription Info")) {
                                 HStack {
                                     Image(systemName: "plus.arrow.trianglehead.clockwise")
-                                        .foregroundColor(.blue)
+                                        .foregroundStyle(.blue)
                                     Text("Subscriptions")
                                 }
                             }
@@ -55,27 +54,27 @@ struct AccountView: View {
                         
                         Section {
                             // logs the user out
-                            Button(action: {
+                            Button {
                                 authViewModel.signOut()
-                            }) {
+                            } label: {
                                 Text("Sign Out")
                                     .frame(maxWidth: .infinity)
-                                    .foregroundColor(.red)
+                                    .foregroundStyle(.red)
                             }
                         }
                     }
-                    .listStyle(InsetGroupedListStyle())
+                    .listStyle(.insetGrouped)
                 }
                 .navigationTitle("CodeBuilder Account")
                 .navigationBarTitleDisplayMode(.inline)
                 .scrollContentBackground(.hidden)
             }
-        }
+            .applyBackgroundGradient()
     }
 }
 
 #Preview {
     AccountView()
-        .environmentObject(AuthViewModel.shared)
-        .environmentObject(UserStatsViewModel())
+        .environment(AuthViewModel())
+        .environment(UserStatsViewModel())
 }

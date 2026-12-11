@@ -43,12 +43,10 @@ struct MainTabView: View {
     }
 }
 
-struct MainTabView_Previews: PreviewProvider {
-    static var previews: some View {
-        MainTabView()
-            .environmentObject(AuthViewModel.shared) // shared auth state
-            .environmentObject(UserStatsViewModel()) // user stats data
-            .environmentObject(ProblemsData.shared) // problems data
-            .environmentObject(ForumViewModel()) // forum data
-    }
+#Preview {
+    MainTabView()
+        .environment(AuthViewModel())
+        .environment(UserStatsViewModel())
+        .environment(ProblemsData())
+        .environment(ForumViewModel())
 }

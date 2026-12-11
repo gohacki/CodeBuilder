@@ -21,16 +21,16 @@ struct ResumeView: View {
     ]
 
     var body: some View {
-        GradientBackgroundView {
-            List(articles, id: \.self) { article in
-                NavigationLink(destination: ResumeDetailView(articleTitle: article)) {
-                    Text(article)
-                        .font(.headline)
-                }
+        List(articles, id: \.self) { article in
+            NavigationLink {
+                MarkdownArticleView(articleTitle: article)
+            } label: {
+                Text(article)
+                    .font(.headline)
             }
-            .background(Color.clear) // keeps the background transparent
-            .scrollContentBackground(.hidden) // removes the default list background
-            .navigationTitle("Resume Tips")
         }
+        .scrollContentBackground(.hidden) // hides the default list background
+        .navigationTitle("Resume Tips")
+        .applyBackgroundGradient()
     }
 }

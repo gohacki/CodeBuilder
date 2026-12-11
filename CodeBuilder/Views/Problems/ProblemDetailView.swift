@@ -5,9 +5,8 @@ struct ProblemDetailView: View {
     @State private var availableBlocks: [String]
     @State private var arrangedBlocks: [String]
     @State private var isProblemSolved = false
-    @EnvironmentObject var userStatsViewModel: UserStatsViewModel
+    @Environment(UserStatsViewModel.self) private var userStatsViewModel
     @State private var showArticle = false
-    @State private var searchText = "" // for filtering blocks (future feature maybe)
 
     // initializer to set up the available and arranged blocks
     init(problem: Problem) {
@@ -22,7 +21,7 @@ struct ProblemDetailView: View {
                 if isProblemSolved {
                     Text("🎉 Congratulations! You've solved this problem.")
                         .font(.headline)
-                        .foregroundColor(.green)
+                        .foregroundStyle(.green)
                         .padding() // success message
                 }
 
@@ -38,8 +37,7 @@ struct ProblemDetailView: View {
                         arrangedBlocks: $arrangedBlocks,
                         availableBlocks: $availableBlocks,
                         problem: problem,
-                        isProblemSolved: $isProblemSolved,
-                        userStatsViewModel: userStatsViewModel
+                        isProblemSolved: $isProblemSolved
                     ) // area for arranging blocks
                 }
                 .padding()
@@ -60,14 +58,12 @@ struct ProblemDetailView: View {
             }
         }
         .sheet(isPresented: $showArticle) {
-            ArticleDetailView(articleTitle: problem.articleTitle) // show the article
+            MarkdownArticleView(articleTitle: problem.articleTitle) // show the article
         }
-        .alert(isPresented: $showingAlert) { // alert for correct/incorrect feedback
-            Alert(
-                title: Text("Result"),
-                message: Text(alertMessage),
-                dismissButton: .default(Text("OK"))
-            )
+        .alert("Result", isPresented: $showingAlert) { // alert for correct/incorrect feedback
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(alertMessage)
         }
     }
 
@@ -85,7 +81,7 @@ struct ProblemDetailView: View {
 
         if allCorrect {
             isProblemSolved = true
-            userStatsViewModel.problemSolved(problemID: problem.id)
+            Task { await userStatsViewModel.problemSolved(problemID: problem.id) }
             alertMessage = "🎉 Well done! You've solved the problem."
         } else {
             alertMessage = "❌ Some blocks are incorrect. Please try again."
@@ -175,7 +171,7 @@ struct CategoryHeader: View {
             Spacer()
             Button(action: toggle) {
                 Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                    .foregroundColor(.blue)
+                    .foregroundStyle(.blue)
             }
         }
         .padding(.vertical, 5)
@@ -188,7 +184,6 @@ struct DragGestureList: View {
     @Binding var availableBlocks: [String]
     let problem: Problem
     @Binding var isProblemSolved: Bool
-    @ObservedObject var userStatsViewModel: UserStatsViewModel
 
     var body: some View {
         VStack {
@@ -219,7 +214,7 @@ struct DragGestureList: View {
       // Use `loadObject` correctly
       provider.loadObject(ofClass: NSString.self) { (object, error) in
           guard let block = object as? String else { return } // safely unwrap as String
-          DispatchQueue.main.async {
+          Task { @MainActor in
               // remove the block from availableBlocks
               if let availableIndex = availableBlocks.firstIndex(of: block) {
                   availableBlocks.remove(at: availableIndex)
@@ -246,10 +241,10 @@ struct DropZoneView: View {
             .frame(height: 50)
             .overlay(
                 Text("Drop Here")
-                    .foregroundColor(.gray)
+                    .foregroundStyle(.gray)
             )
             .background(Color.gray.opacity(0.1))
-            .cornerRadius(10)
+            .clipShape(.rect(cornerRadius: 10))
     }
 }
 
@@ -266,8 +261,8 @@ struct SolutionButtonsSection: View {
                     .padding()
                     .frame(maxWidth: .infinity)
                     .background(Color.accentColor)
-                    .foregroundColor(.white)
-                    .cornerRadius(10)
+                    .foregroundStyle(.white)
+                    .clipShape(.rect(cornerRadius: 10))
             }
             
             Button(action: resetSolution) {
@@ -276,8 +271,8 @@ struct SolutionButtonsSection: View {
                     .padding()
                     .frame(maxWidth: .infinity)
                     .background(Color.red)
-                    .foregroundColor(.white)
-                    .cornerRadius(10)
+                    .foregroundStyle(.white)
+                    .clipShape(.rect(cornerRadius: 10))
             }
         }
         .padding(.horizontal)
@@ -288,46 +283,30 @@ struct SolutionButtonsSection: View {
                 .padding()
                 .frame(maxWidth: .infinity)
                 .background(Color.green)
-                .foregroundColor(.white)
-                .cornerRadius(10)
+                .foregroundStyle(.white)
+                .clipShape(.rect(cornerRadius: 10))
         }
         .padding(.horizontal)
     }
 }
 
-struct DragGestureList_Previews: PreviewProvider {
-    static var previews: some View {
-        DragGestureList(
-            arrangedBlocks: .constant(["func example() {", ""]),
-            availableBlocks: .constant(["print(\"Sample\")", "}"]),
-            problem: Problem(
-                id: UUID(),
-                title: "Sample Problem",
-                description: "Arrange the code blocks to complete the function.",
-                difficulty: "Easy",
-                articleTitle: "Sample Problem Article"
-,
-                availableBlocks: [
-                    "func example() {",
-                    "print(\"Sample\")",
-                    "}"
-                ],
-                correctSolution: [
-                    "func example() {",
-                    "print(\"Sample\")",
-                    "}"
-                ]
-            ),
-            isProblemSolved: .constant(false),
-            userStatsViewModel: UserStatsViewModel()
-        )
-        .previewLayout(.sizeThatFits)
-    }
+#Preview(traits: .sizeThatFitsLayout) {
+    DragGestureList(
+        arrangedBlocks: .constant(["func example() {", ""]),
+        availableBlocks: .constant(["print(\"Sample\")", "}"]),
+        problem: Problem(
+            id: UUID(),
+            title: "Sample Problem",
+            description: "Arrange the code blocks to complete the function.",
+            difficulty: .easy,
+            articleTitle: "Sample Problem Article",
+            availableBlocks: ["func example() {", "print(\"Sample\")", "}"],
+            correctSolution: ["func example() {", "print(\"Sample\")", "}"]
+        ),
+        isProblemSolved: .constant(false)
+    )
 }
 
-struct DropZoneView_Previews: PreviewProvider {
-    static var previews: some View {
-        DropZoneView()
-            .previewLayout(.sizeThatFits)
-    }
+#Preview(traits: .sizeThatFitsLayout) {
+    DropZoneView()
 }

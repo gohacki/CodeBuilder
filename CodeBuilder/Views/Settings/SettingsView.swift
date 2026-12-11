@@ -5,59 +5,13 @@ import SwiftUI
 
 struct SettingsView: View {
     var body: some View {
-        GradientBackgroundView {
-            NavigationStack {
-                SettingsContentView() // loads the main settings content
-                    .navigationTitle("Settings")
-                    .navigationBarTitleDisplayMode(.large)
-                    .applyBackgroundGradient()
-            }
+        NavigationStack {
+            SettingsContentView() // loads the main settings content
+                .navigationTitle("Settings")
+                .navigationBarTitleDisplayMode(.large)
+                .applyBackgroundGradient()
         }
-    }
-}
-
-#Preview {
-    SettingsView()
-        .environmentObject(AuthViewModel.shared)
-        .environmentObject(UserStatsViewModel())
-}
-
-// prompt shown if the user isn't signed in
-struct SignInPromptView: View {
-    @Binding var showingSignIn: Bool
-    @Environment(\.colorScheme) var colorScheme
-
-    var body: some View {
-        Button(action: {
-            showingSignIn = true // opens sign-in dialog
-        }) {
-            HStack(spacing: 16) {
-                Image(systemName: "person.badge.plus.fill")
-                    .resizable()
-                    .frame(width: 60, height: 60)
-                    .foregroundColor(.green)
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Sign In")
-                        .font(.title2.bold())
-                        .foregroundColor(.primary)
-                    Text("Access your account and more")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                }
-                Spacer()
-            }
-            .padding()
-            .background(
-                RoundedRectangle(cornerRadius: 16)
-                    .fill(Color(UIColor.secondarySystemBackground))
-                    .shadow(
-                        color: Color.black.opacity(colorScheme == .dark ? 0.3 : 0.1),
-                        radius: 8, x: 0, y: 4
-                    )
-            )
-            .padding(.horizontal)
-        }
+        .applyBackgroundGradient()
     }
 }
 
@@ -67,15 +21,17 @@ struct SettingsOptionView: View {
     var subtitle: String
     var iconName: String
     var iconColor: Color
-    var destination: AnyView
-    @Environment(\.colorScheme) var colorScheme
+    var destination: MenuItem.Destination
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        NavigationLink(destination: destination) {
+        NavigationLink {
+            destinationView
+        } label: {
             HStack(spacing: 16) {
                 Image(systemName: iconName)
                     .font(.system(size: 24))
-                    .foregroundColor(.white)
+                    .foregroundStyle(.white)
                     .frame(width: 60, height: 60)
                     .background(iconColor)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
@@ -83,10 +39,10 @@ struct SettingsOptionView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title)
                         .font(.headline)
-                        .foregroundColor(.primary)
+                        .foregroundStyle(.primary)
                     Text(subtitle)
                         .font(.subheadline)
-                        .foregroundColor(.secondary)
+                        .foregroundStyle(.secondary)
                 }
                 Spacer()
             }
@@ -101,10 +57,20 @@ struct SettingsOptionView: View {
             )
         }
     }
+
+    @ViewBuilder
+    private var destinationView: some View {
+        switch destination {
+        case .account:
+            AccountView()
+        case .general:
+            GeneralSettingsView()
+        }
+    }
 }
 
 #Preview {
     SettingsView()
-        .environmentObject(AuthViewModel.shared)
-        .environmentObject(UserStatsViewModel())
+        .environment(AuthViewModel())
+        .environment(UserStatsViewModel())
 }

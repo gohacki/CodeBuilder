@@ -19,8 +19,3 @@ extension Color {
         })
     }
 }
-
-#Preview {
-    ContentView()
-        .environmentObject(AuthViewModel.shared)
-}

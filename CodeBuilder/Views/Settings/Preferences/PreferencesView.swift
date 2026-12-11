@@ -12,7 +12,7 @@ struct PreferencesView: View {
     var body: some View {
         Text("Settings")
             .font(.largeTitle)
-            .foregroundColor(.primary)
+            .foregroundStyle(.primary)
             .navigationTitle("Preferences")
     }
 }

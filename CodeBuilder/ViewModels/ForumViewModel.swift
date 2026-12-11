@@ -5,223 +5,113 @@
 //  Created by Miro Gohacki on 11/17/24.
 //
 
-// ViewModels/ForumViewModel.swift
-
 import Foundation
 import FirebaseFirestore
-import Combine
+import Observation
+import os
 
-// MARK: - Reply Model
+@Observable
+@MainActor
+final class ForumViewModel {
+    private(set) var posts: [Post] = []
+    var errorMessage: String?
 
-struct Reply: Identifiable, Codable {
-    @DocumentID var id: String?
-    var content: String
-    var userID: String
-    var displayName: String
-    var timestamp: Date
+    private var db: Firestore { Firestore.firestore() }
+    @ObservationIgnored private var postsListener: ListenerRegistration?
+    @ObservationIgnored private var replyListeners: [String: ListenerRegistration] = [:]
 
-    enum CodingKeys: String, CodingKey {
-        case id
-        case content
-        case userID
-        case displayName
-        case timestamp
-    }
-}
-
-// MARK: - Post Model
-
-struct Post: Identifiable, Codable {
-    @DocumentID var id: String?
-    var title: String
-    var userID: String
-    var displayName: String
-    var timestamp: Date
-
-    // **Reintroduced 'replies' as an optional property**
-    var replies: [Reply] = []
-
-    // **Exclude 'replies' from CodingKeys to prevent decoding issues**
-    enum CodingKeys: String, CodingKey {
-        case title
-        case userID
-        case displayName
-        case timestamp
+    /// Starts listening to posts in Firestore. Safe to call more than once.
+    func startListening() {
+        guard postsListener == nil else { return }
+        postsListener = db.collection("posts")
+            .order(by: "timestamp", descending: true)
+            .addSnapshotListener { [weak self] querySnapshot, error in
+                // Firestore delivers snapshot callbacks on the main queue by default.
+                MainActor.assumeIsolated {
+                    self?.handlePostsSnapshot(querySnapshot, error: error)
+                }
+            }
     }
 
-    // **Custom initializer to handle 'replies'**
-    init(title: String, userID: String, displayName: String, timestamp: Date, replies: [Reply] = []) {
-        self.title = title
-        self.userID = userID
-        self.displayName = displayName
-        self.timestamp = timestamp
-        self.replies = replies
+    private func handlePostsSnapshot(_ querySnapshot: QuerySnapshot?, error: Error?) {
+        if let error {
+            errorMessage = "Failed to fetch posts: \(error.localizedDescription)"
+            Logger.app.error("Failed to fetch posts: \(error.localizedDescription)")
+            return
+        }
+
+        let fetchedPosts: [Post] = querySnapshot?.documents.compactMap { doc in
+            do {
+                var post = try doc.data(as: Post.self)
+                post.id = doc.documentID
+                return post
+            } catch {
+                Logger.app.error("Error decoding post: \(error.localizedDescription)")
+                return nil
+            }
+        } ?? []
+
+        posts = fetchedPosts
+        setupReplyListeners(for: fetchedPosts)
     }
 
-    // **Ensure 'replies' is not decoded from Firestore data**
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.title = try container.decode(String.self, forKey: .title)
-        self.userID = try container.decode(String.self, forKey: .userID)
-        self.displayName = try container.decode(String.self, forKey: .displayName)
-        self.timestamp = try container.decode(Date.self, forKey: .timestamp)
-        self.replies = [] // Initialize as empty; will be populated separately
-    }
-}
-
-class ForumViewModel: ObservableObject {
-    @Published var posts: [Post] = []
-    @Published var errorMessage: String?
-    
-    private var db = Firestore.firestore()
-    private var cancellables = Set<AnyCancellable>()
-    private var replyListeners: [String: ListenerRegistration] = [:] // To manage reply listeners
-
-    init() {
-        fetchPosts()
-    }
-    
-    deinit {
-        // Remove all reply listeners when the ViewModel is deallocated
+    private func setupReplyListeners(for posts: [Post]) {
+        // Remove existing listeners
         for listener in replyListeners.values {
             listener.remove()
         }
-    }
+        replyListeners.removeAll()
 
-    /// Fetches posts from Firestore and sets up listeners for their replies.
-  func fetchPosts() {
-          db.collection("posts")
-              .order(by: "timestamp", descending: true)
-              .addSnapshotListener { [weak self] (querySnapshot, error) in
-                  guard let self = self else { return }
-                  if let error = error {
-                      DispatchQueue.main.async {
-                          self.errorMessage = "Failed to fetch posts: \(error.localizedDescription)"
-                      }
-                      print("Failed to fetch posts: \(error.localizedDescription)")
-                      return
-                  }
+        // Add listeners for the new posts
+        for post in posts {
+            guard let postId = post.id else { continue }
 
-                  // Decode posts
-                  let fetchedPosts: [Post] = querySnapshot?.documents.compactMap { doc in
-                      do {
-                          var post = try doc.data(as: Post.self)
-                          post.id = doc.documentID // Set the id manually
-                          return post
-                      } catch {
-                          print("Error decoding post: \(error.localizedDescription)")
-                          return nil
-                      }
-                  } ?? []
-
-                  DispatchQueue.main.async {
-                      // Replace the entire posts array
-                      self.posts = fetchedPosts
-
-                      // Set up reply listeners
-                      self.setupReplyListeners(for: fetchedPosts)
-                  }
-              }
-      }
-  private func setupReplyListeners(for posts: [Post]) {
-      // Remove existing listeners
-      for listener in replyListeners.values {
-          listener.remove()
-      }
-      replyListeners.removeAll()
-
-      // Add listeners for the new posts
-      for post in posts {
-          guard let postId = post.id else { continue }
-
-          let listener = db.collection("posts").document(postId).collection("replies")
-              .order(by: "timestamp", descending: false)
-              .addSnapshotListener { [weak self] (querySnapshot, error) in
-                  guard let self = self else { return }
-                  if let error = error {
-                      DispatchQueue.main.async {
-                          self.errorMessage = "Failed to fetch replies: \(error.localizedDescription)"
-                      }
-                      print("Failed to fetch replies: \(error.localizedDescription)")
-                      return
-                  }
-
-                  let fetchedReplies: [Reply] = querySnapshot?.documents.compactMap { doc in
-                      try? doc.data(as: Reply.self)
-                  } ?? []
-
-                  DispatchQueue.main.async {
-                      if let index = self.posts.firstIndex(where: { $0.id == postId }) {
-                          self.posts[index].replies = fetchedReplies
-                      }
-                  }
-              }
-
-          // Store the listener
-          replyListeners[postId] = listener
-      }
-  }
-    
-    /// Sets up a listener for the replies subcollection of a given post.
-    private func listenToReplies(for post: Post) {
-        guard let postId = post.id else { return }
-        
-        let listener = db.collection("posts").document(postId).collection("replies")
-            .order(by: "timestamp", descending: false)
-            .addSnapshotListener { [weak self] (querySnapshot, error) in
-                guard let self = self else { return }
-                if let error = error {
-                    DispatchQueue.main.async {
-                        self.errorMessage = "Failed to fetch replies: \(error.localizedDescription)"
-                    }
-                    print("Failed to fetch replies: \(error.localizedDescription)")
-                    return
-                }
-                
-                let fetchedReplies: [Reply] = querySnapshot?.documents.compactMap { doc in
-                    try? doc.data(as: Reply.self)
-                } ?? []
-                
-                DispatchQueue.main.async {
-                    if let index = self.posts.firstIndex(where: { $0.id == postId }) {
-                        self.posts[index].replies = fetchedReplies
-                        print("Updated replies for post ID: \(postId)")
+            replyListeners[postId] = db.collection("posts").document(postId).collection("replies")
+                .order(by: "timestamp", descending: false)
+                .addSnapshotListener { [weak self] querySnapshot, error in
+                    MainActor.assumeIsolated {
+                        self?.handleRepliesSnapshot(querySnapshot, error: error, postId: postId)
                     }
                 }
-            }
-        
-        // Store the listener so it can be removed later
-        replyListeners[postId] = listener
+        }
     }
-    
+
+    private func handleRepliesSnapshot(_ querySnapshot: QuerySnapshot?, error: Error?, postId: String) {
+        if let error {
+            errorMessage = "Failed to fetch replies: \(error.localizedDescription)"
+            Logger.app.error("Failed to fetch replies: \(error.localizedDescription)")
+            return
+        }
+
+        let fetchedReplies: [Reply] = querySnapshot?.documents.compactMap { doc in
+            try? doc.data(as: Reply.self)
+        } ?? []
+
+        if let index = posts.firstIndex(where: { $0.id == postId }) {
+            posts[index].replies = fetchedReplies
+        }
+    }
+
     /// Adds a new post to Firestore.
     func addPost(title: String, userID: String, displayName: String) {
         let newPost = Post(title: title, userID: userID, displayName: displayName, timestamp: Date())
-        
         do {
-            let _ = try db.collection("posts").addDocument(from: newPost)
-            print("Post added successfully.")
+            _ = try db.collection("posts").addDocument(from: newPost)
         } catch {
-            DispatchQueue.main.async {
-                self.errorMessage = "Failed to add post: \(error.localizedDescription)"
-            }
-            print("Error adding post: \(error.localizedDescription)")
+            errorMessage = "Failed to add post: \(error.localizedDescription)"
+            Logger.app.error("Error adding post: \(error.localizedDescription)")
         }
     }
-    
+
     /// Adds a reply to an existing post.
     func addReply(to post: Post, content: String, userID: String, displayName: String) {
         guard let postId = post.id else { return }
         let newReply = Reply(content: content, userID: userID, displayName: displayName, timestamp: Date())
-        
         do {
-            try db.collection("posts").document(postId).collection("replies").addDocument(from: newReply)
-            print("Reply added successfully.")
+            _ = try db.collection("posts").document(postId).collection("replies").addDocument(from: newReply)
         } catch {
-            DispatchQueue.main.async {
-                self.errorMessage = "Failed to add reply: \(error.localizedDescription)"
-            }
-            print("Error adding reply: \(error.localizedDescription)")
+            errorMessage = "Failed to add reply: \(error.localizedDescription)"
+            Logger.app.error("Error adding reply: \(error.localizedDescription)")
         }
     }
 }

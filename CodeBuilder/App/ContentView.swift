@@ -1,8 +1,8 @@
-// Views/ContentView.swift
+// ContentView.swift
 import SwiftUI
 
 struct ContentView: View {
-    @EnvironmentObject var authViewModel: AuthViewModel
+    @Environment(AuthViewModel.self) private var authViewModel
 
     var body: some View {
         ZStack {
@@ -24,12 +24,10 @@ struct ContentView: View {
     }
 }
 
-struct ContentView_Previews: PreviewProvider {
-    static var previews: some View {
-        ContentView()
-            .environmentObject(AuthViewModel.shared)
-            .environmentObject(UserStatsViewModel())
-            .environmentObject(ProblemsData.shared)
-            .environmentObject(ForumViewModel())
-    }
+#Preview {
+    ContentView()
+        .environment(AuthViewModel())
+        .environment(UserStatsViewModel())
+        .environment(ProblemsData())
+        .environment(ForumViewModel())
 }

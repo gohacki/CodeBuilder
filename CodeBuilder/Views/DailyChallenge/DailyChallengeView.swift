@@ -8,7 +8,7 @@
 import SwiftUI
 
 struct DailyChallengeView: View {
-    @ObservedObject var problemsData = ProblemsData.shared // shared problems data
+    @Environment(ProblemsData.self) private var problemsData
 
     var body: some View {
         NavigationStack {
@@ -29,4 +29,6 @@ struct DailyChallengeView: View {
 
 #Preview {
     DailyChallengeView()
+        .environment(ProblemsData())
+        .environment(UserStatsViewModel())
 }

@@ -8,25 +8,24 @@
 import SwiftUI
 
 struct SettingsContentView: View {
-    @EnvironmentObject var authViewModel: AuthViewModel
-    @Environment(\.colorScheme) var colorScheme
+    @Environment(AuthViewModel.self) private var authViewModel
 
     // settings menu items
     var settingsItems: [MenuItem] {
         [
             MenuItem(
-                title: authViewModel.user?.displayName ?? "No Name",
+                title: authViewModel.displayName ?? "No Name",
                 subtitle: "Account, CodeBuilder+, and more",
                 iconName: "person.fill",
                 color: .blue,
-                destination: AnyView(AccountView())
+                destination: .account
             ),
             MenuItem(
                 title: "General",
                 subtitle: "Customize app settings",
                 iconName: "gear",
                 color: .gray,
-                destination: AnyView(GeneralSettingsView())
+                destination: .general
             )
         ]
     }
@@ -35,7 +34,7 @@ struct SettingsContentView: View {
         VStack(spacing: 20) {
             // settings options
             VStack(spacing: 16) {
-                ForEach(settingsItems, id: \.title) { item in
+                ForEach(settingsItems) { item in
                     SettingsOptionView(
                         title: item.title,
                         subtitle: item.subtitle ?? "",

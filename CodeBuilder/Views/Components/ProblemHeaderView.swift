@@ -22,9 +22,9 @@ struct ProblemHeaderView: View {
                 .padding(.bottom, 4)
 
             // problem difficulty
-            Text("Difficulty: \(problem.difficulty)")
+            Text("Difficulty: \(problem.difficulty.rawValue)")
                 .font(.subheadline)
-                .foregroundColor(.gray)
+                .foregroundStyle(.gray)
         }
         .padding(.horizontal) // horizontal padding for the layout
     }

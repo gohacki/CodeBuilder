@@ -61,6 +61,34 @@ struct SolutionCheckTests {
     }
 }
 
+// MARK: - Line feedback and indentation
+
+struct LineFeedbackTests {
+    let problem = makeProblem(
+        available: ["}", "func f() {", "print(1)"],
+        solution: ["func f() {", "print(1)", "}"]
+    )
+
+    @Test func marksEachLine() {
+        #expect(problem.lineResults(for: ["func f() {", "}", "print(1)"]) == [true, false, false])
+        #expect(problem.lineResults(for: ["func f() {", "print(1)", nil]) == [true, true, false])
+    }
+
+    @Test func indentsBetweenBraces() {
+        let lines: [String?] = ["func f() {", "for x in xs {", "print(x)", "}", "return 1", "}"]
+        #expect(Problem.indentLevels(for: lines) == [0, 1, 2, 1, 1, 0])
+    }
+
+    @Test func indentHandlesElseAndEmptySlots() {
+        let lines: [String?] = ["if a {", nil, "} else {", "b()", "}"]
+        #expect(Problem.indentLevels(for: lines) == [0, 1, 0, 1, 0])
+    }
+
+    @Test func strayClosingBraceDoesNotGoNegative() {
+        #expect(Problem.indentLevels(for: ["}", "x"]) == [0, 0])
+    }
+}
+
 // MARK: - Block categories
 
 struct BlockCategoryTests {
@@ -113,6 +141,26 @@ struct StreakTests {
         let last = date("2026-12-10T12:00:00Z")
         let now = date("2026-12-12T12:00:00Z")
         #expect(StreakCalculator.nextStreak(current: 9, lastSolved: last, now: now, calendar: calendar) == 1)
+    }
+}
+
+struct DisplayedStreakTests {
+    let calendar = utcCalendar
+
+    @Test func showsStreakThroughTheNextDay() {
+        let last = date("2026-12-10T12:00:00Z")
+        #expect(StreakCalculator.displayedStreak(stored: 3, lastSolved: last, now: date("2026-12-10T20:00:00Z"), calendar: calendar) == 3)
+        #expect(StreakCalculator.displayedStreak(stored: 3, lastSolved: last, now: date("2026-12-11T23:00:00Z"), calendar: calendar) == 3)
+    }
+
+    @Test func showsZeroAfterAMissedDay() {
+        let last = date("2026-12-10T12:00:00Z")
+        #expect(StreakCalculator.displayedStreak(stored: 3, lastSolved: last, now: date("2026-12-12T01:00:00Z"), calendar: calendar) == 0)
+    }
+
+    @Test func showsZeroWithoutASolve() {
+        #expect(StreakCalculator.displayedStreak(stored: 0, lastSolved: date("2026-12-10T12:00:00Z"), now: date("2026-12-10T13:00:00Z"), calendar: calendar) == 0)
+        #expect(StreakCalculator.displayedStreak(stored: 2, lastSolved: nil, now: date("2026-12-10T13:00:00Z"), calendar: calendar) == 0)
     }
 }
 

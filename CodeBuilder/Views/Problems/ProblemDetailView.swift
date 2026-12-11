@@ -1,180 +1,274 @@
 import SwiftUI
 
+/// Solve a problem by putting its shuffled lines of code in the right order.
+/// Tap a block to place it in the next empty line, tap a placed block to take it back,
+/// or drag blocks between lines.
 struct ProblemDetailView: View {
     let problem: Problem
+    var isDailyChallenge = false
+
     @Environment(UserStatsViewModel.self) private var userStatsViewModel
     @State private var availableBlocks: [CodeBlock]
     @State private var slots: [CodeBlock?] // the user's arrangement, one slot per solution line
+    @State private var lineResults: [Bool]? // set by Check, cleared when the arrangement changes
     @State private var solvedThisSession = false
+    @State private var failedAttempts = 0
     @State private var showArticle = false
-    @State private var showingAlert = false
-    @State private var alertMessage = ""
 
-    // initializer to set up the available blocks and empty solution slots
-    init(problem: Problem) {
+    init(problem: Problem, isDailyChallenge: Bool = false) {
         self.problem = problem
-        _availableBlocks = State(initialValue: problem.makeBlocks())
+        self.isDailyChallenge = isDailyChallenge
+        _availableBlocks = State(initialValue: problem.makeBlocks().shuffled())
         _slots = State(initialValue: Array(repeating: nil, count: problem.correctSolution.count))
     }
 
     /// Solved now, or in an earlier session according to the user's stats.
     private var isProblemSolved: Bool {
-        solvedThisSession || userStatsViewModel.solvedProblemIDs.contains(problem.id.uuidString)
+        solvedThisSession || userStatsViewModel.isSolved(problem)
+    }
+
+    private var firstEmptySlot: Int? {
+        slots.firstIndex { $0 == nil }
     }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                if isProblemSolved {
-                    Text("🎉 Congratulations! You've solved this problem.")
-                        .font(.headline)
-                        .foregroundStyle(.green)
-                        .padding() // success message
+            VStack(alignment: .leading, spacing: 24) {
+                header
+
+                if let lineResults {
+                    ResultBanner(
+                        correctLines: lineResults.filter { $0 }.count,
+                        totalLines: lineResults.count,
+                        articleTitle: problem.articleTitle,
+                        openArticle: { showArticle = true }
+                    )
+                    .transition(.move(edge: .top).combined(with: .opacity))
                 }
 
-                ProblemHeaderView(problem: problem) // shows title, description, and difficulty
-
-                AvailableBlocksSection(availableBlocks: availableBlocks) // shows the available blocks to drag
-
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Your Solution")
-                        .font(.headline)
-
-                    DragGestureList(slots: $slots, availableBlocks: $availableBlocks) // area for arranging blocks
-                }
-                .padding()
-
-                SolutionButtonsSection(
-                    checkSolution: checkSolution, // check if the solution is correct
-                    resetSolution: resetSolution, // reset the current solution
-                    openArticle: {
-                        showArticle = true // open the article view
-                    }
-                )
+                solutionSection
+                blocksSection
             }
             .padding()
+            .frame(maxWidth: 720)
+            .frame(maxWidth: .infinity)
+            .animation(.snappy, value: slots)
+            .animation(.snappy, value: availableBlocks)
+            .animation(.snappy, value: lineResults)
+        }
+        .background(Color(.systemGroupedBackground))
+        .safeAreaInset(edge: .bottom) {
+            checkButton
+        }
+        .navigationTitle(isDailyChallenge ? "Daily Challenge" : problem.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button("Read Article", systemImage: "book") {
+                    showArticle = true
+                }
+                Button("Start Over", systemImage: "arrow.counterclockwise") {
+                    resetSolution()
+                }
+                .disabled(slots.allSatisfy { $0 == nil })
+            }
         }
         .sheet(isPresented: $showArticle) {
-            MarkdownArticleView(articleTitle: problem.articleTitle) // show the article
+            NavigationStack {
+                MarkdownArticleView(articleTitle: problem.articleTitle)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { showArticle = false }
+                        }
+                    }
+            }
         }
-        .alert("Result", isPresented: $showingAlert) { // alert for correct/incorrect feedback
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(alertMessage)
+        .onChange(of: slots) {
+            lineResults = nil
         }
+        .sensoryFeedback(.selection, trigger: slots)
+        .sensoryFeedback(.success, trigger: solvedThisSession) { _, solved in solved }
+        .sensoryFeedback(.error, trigger: failedAttempts)
     }
 
-    private func checkSolution() {
-        if problem.isSolved(by: slots.map { $0?.text }) {
-            solvedThisSession = true
-            Task { await userStatsViewModel.problemSolved(problemID: problem.id) }
-            alertMessage = "🎉 Well done! You've solved the problem."
-        } else {
-            alertMessage = "❌ Some blocks are incorrect. Please try again."
-        }
-        showingAlert = true
-    }
+    // MARK: - Sections
 
-    /// Clears the arrangement. A problem that was already solved stays solved.
-    private func resetSolution() {
-        slots = Array(repeating: nil, count: problem.correctSolution.count)
-        availableBlocks = problem.makeBlocks()
-    }
-}
-
-// section for displaying available blocks in categories
-struct AvailableBlocksSection: View {
-    let availableBlocks: [CodeBlock]
-    @State private var expandedCategories: Set<BlockCategory> = Set(BlockCategory.allCases)
-
-    var body: some View {
+    private var header: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Available Blocks")
+            if isDailyChallenge {
+                Text(Date.now, format: .dateTime.weekday(.wide).month(.wide).day())
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.tint)
+                    .textCase(.uppercase)
+            }
+
+            Text(problem.title)
+                .font(.title2.bold())
+
+            HStack(spacing: 8) {
+                DifficultyBadge(difficulty: problem.difficulty)
+                if isProblemSolved {
+                    Label("Solved", systemImage: "checkmark.circle.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.green)
+                }
+            }
+
+            Text(problem.description)
+                .font(.body)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var solutionSection: some View {
+        let indents = Problem.indentLevels(for: slots.map { $0?.text })
+        let filled = slots.compactMap { $0 }.count
+
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Your Solution")
+                    .font(.headline)
+                Spacer()
+                Text("\(filled) of \(slots.count) lines")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(slots.indices, id: \.self) { index in
+                    HStack(spacing: 10) {
+                        Text("\(index + 1)")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.tertiary)
+                            .frame(minWidth: 20, alignment: .trailing)
+                            .accessibilityHidden(true)
+
+                        slot(at: index)
+                            .padding(.leading, CGFloat(indents[index]) * 18)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+            }
+            .padding(12)
+            .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 16))
+        }
+    }
+
+    @ViewBuilder
+    private func slot(at index: Int) -> some View {
+        Group {
+            if let block = slots[index] {
+                CodeBlockView(code: block.text, status: status(at: index))
+                    .draggable(block.id.uuidString)
+                    .onTapGesture {
+                        returnToAvailable(at: index)
+                    }
+                    .accessibilityLabel("Line \(index + 1): \(block.text)")
+                    .accessibilityHint("Double-tap to remove this line")
+                    .accessibilityAddTraits(.isButton)
+            } else {
+                EmptySlotView(isNext: index == firstEmptySlot)
+                    .accessibilityLabel("Line \(index + 1), empty")
+            }
+        }
+        .dropDestination(for: String.self) { items, _ in
+            guard let idString = items.first, let id = UUID(uuidString: idString) else { return false }
+            return place(blockID: id, at: index)
+        }
+    }
+
+    private var blocksSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Blocks")
                 .font(.headline)
 
-            ForEach(BlockCategory.allCases) { category in
-                let blocks = availableBlocks.filter { BlockCategory.category(for: $0.text) == category }
-                if !blocks.isEmpty {
-                    VStack(alignment: .leading) {
-                        CategoryHeader(category: category.rawValue, isExpanded: expandedCategories.contains(category)) {
-                            toggleCategory(category) // collapse/expand logic
-                        }
+            if availableBlocks.isEmpty {
+                Text(lineResults == nil ? "All blocks are placed. Tap Check when you're ready." : "Tap a line to take it back out.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 60)
+            } else {
+                ForEach(BlockCategory.allCases) { category in
+                    let blocks = availableBlocks.filter { BlockCategory.category(for: $0.text) == category }
+                    if !blocks.isEmpty {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(category.rawValue)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .textCase(.uppercase)
 
-                        if expandedCategories.contains(category) {
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 10) {
-                                    ForEach(blocks) { block in
-                                        CodeBlockView(code: block.text, backgroundColor: Color.blue.opacity(0.1))
-                                            .draggable(block.id.uuidString) // enable dragging blocks
-                                    }
+                            FlowLayout(spacing: 8) {
+                                ForEach(blocks) { block in
+                                    CodeBlockView(code: block.text)
+                                        .draggable(block.id.uuidString)
+                                        .onTapGesture {
+                                            placeInNextSlot(block)
+                                        }
+                                        .accessibilityLabel(block.text)
+                                        .accessibilityHint("Double-tap to add as the next line")
+                                        .accessibilityAddTraits(.isButton)
                                 }
                             }
-                            .padding(.bottom, 10)
                         }
                     }
-                    .padding(.horizontal)
                 }
             }
         }
-        .padding()
+        // Dropping a placed block back here takes it out of the solution.
+        .dropDestination(for: String.self) { items, _ in
+            guard let idString = items.first, let id = UUID(uuidString: idString),
+                  let index = slots.firstIndex(where: { $0?.id == id }) else { return false }
+            returnToAvailable(at: index)
+            return true
+        }
     }
 
-    private func toggleCategory(_ category: BlockCategory) {
-        if expandedCategories.contains(category) {
-            expandedCategories.remove(category)
+    private var checkButton: some View {
+        Button(action: checkSolution) {
+            Text(firstEmptySlot == nil ? "Check Solution" : "Fill Every Line to Check")
+                .font(.headline)
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.borderedProminent)
+        .buttonBorderShape(.capsule)
+        .controlSize(.large)
+        .disabled(firstEmptySlot != nil)
+        .padding(.horizontal)
+        .padding(.vertical, 8)
+        .frame(maxWidth: 720)
+        .frame(maxWidth: .infinity)
+        .background(.bar)
+    }
+
+    private func status(at index: Int) -> CodeBlockView.Status {
+        guard let lineResults, index < lineResults.count else { return .placed }
+        return lineResults[index] ? .correct : .incorrect
+    }
+
+    // MARK: - Actions
+
+    private func checkSolution() {
+        let results = problem.lineResults(for: slots.map { $0?.text })
+        lineResults = results
+        if results.allSatisfy({ $0 }) {
+            solvedThisSession = true
+            Task { await userStatsViewModel.problemSolved(problemID: problem.id) }
         } else {
-            expandedCategories.insert(category)
+            failedAttempts += 1
         }
     }
-}
 
-// header for each block category
-struct CategoryHeader: View {
-    let category: String
-    let isExpanded: Bool
-    let toggle: () -> Void
-
-    var body: some View {
-        HStack {
-            Text(category)
-                .font(.subheadline)
-                .bold()
-            Spacer()
-            Button(action: toggle) {
-                Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                    .foregroundStyle(.blue)
-            }
-        }
-        .padding(.vertical, 5)
+    /// Clears the arrangement and reshuffles. A problem that was already solved stays solved.
+    private func resetSolution() {
+        slots = Array(repeating: nil, count: problem.correctSolution.count)
+        availableBlocks = problem.makeBlocks().shuffled()
     }
-}
 
-// list for arranging the blocks
-struct DragGestureList: View {
-    @Binding var slots: [CodeBlock?]
-    @Binding var availableBlocks: [CodeBlock]
-
-    var body: some View {
-        VStack {
-            ForEach(slots.indices, id: \.self) { index in
-                Group {
-                    if let block = slots[index] {
-                        CodeBlockView(code: block.text, backgroundColor: Color.blue.opacity(0.2))
-                            .draggable(block.id.uuidString)
-                            .onTapGesture {
-                                returnToAvailable(at: index) // tap a placed block to take it back out
-                            }
-                    } else {
-                        DropZoneView() // empty slot for a block
-                    }
-                }
-                .dropDestination(for: String.self) { items, _ in
-                    guard let idString = items.first, let id = UUID(uuidString: idString) else { return false }
-                    return place(blockID: id, at: index)
-                }
-                .padding(.vertical, 4)
-            }
-        }
+    private func placeInNextSlot(_ block: CodeBlock) {
+        guard let index = firstEmptySlot else { return }
+        _ = place(blockID: block.id, at: index)
     }
 
     /// Puts a block into a slot. Blocks dragged from another slot move rather than copy;
@@ -205,70 +299,80 @@ struct DragGestureList: View {
     }
 }
 
-// empty space for dropped blocks
-struct DropZoneView: View {
+// MARK: - Supporting Views
+
+/// An empty line in the solution. The next line to fill is highlighted.
+struct EmptySlotView: View {
+    var isNext = false
+
     var body: some View {
         RoundedRectangle(cornerRadius: 10)
-            .stroke(Color.gray.opacity(0.5), lineWidth: 2)
-            .frame(height: 50)
-            .overlay(
-                Text("Drop Here")
-                    .foregroundStyle(.gray)
+            .strokeBorder(
+                isNext ? Color.accentColor : Color(.separator),
+                style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])
             )
-            .background(Color.gray.opacity(0.1))
-            .clipShape(.rect(cornerRadius: 10))
+            .background(
+                (isNext ? Color.accentColor.opacity(0.06) : Color.clear),
+                in: .rect(cornerRadius: 10)
+            )
+            .frame(height: 44)
+            .overlay(alignment: .leading) {
+                if isNext {
+                    Text("Tap a block below")
+                        .font(.footnote)
+                        .foregroundStyle(.tint)
+                        .padding(.leading, 12)
+                }
+            }
     }
 }
 
-struct SolutionButtonsSection: View {
-    let checkSolution: () -> Void
-    let resetSolution: () -> Void
+/// Feedback shown after checking a solution.
+struct ResultBanner: View {
+    let correctLines: Int
+    let totalLines: Int
+    let articleTitle: String
     let openArticle: () -> Void
 
+    private var isSolved: Bool { correctLines == totalLines }
+
     var body: some View {
-        HStack(spacing: 20) {
-            Button(action: checkSolution) {
-                Text("Check Solution")
-                    .font(.headline)
-                    .padding()
-                    .frame(maxWidth: .infinity)
-                    .background(Color.accentColor)
-                    .foregroundStyle(.white)
-                    .clipShape(.rect(cornerRadius: 10))
-            }
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: isSolved ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
+                .font(.title2)
+                .foregroundStyle(isSolved ? .green : .orange)
 
-            Button(action: resetSolution) {
-                Text("Reset")
+            VStack(alignment: .leading, spacing: 4) {
+                Text(isSolved ? "Solved! Nice work." : "Not quite yet")
                     .font(.headline)
-                    .padding()
-                    .frame(maxWidth: .infinity)
-                    .background(Color.red)
-                    .foregroundStyle(.white)
-                    .clipShape(.rect(cornerRadius: 10))
+                if isSolved {
+                    Button("Read more about \(articleTitle)", action: openArticle)
+                        .font(.subheadline)
+                } else {
+                    Text("\(correctLines) of \(totalLines) lines are in the right place. Lines marked in red need to move.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
             }
+            Spacer(minLength: 0)
         }
-        .padding(.horizontal)
-
-        Button(action: openArticle) {
-            Text("Read Article 📖")
-                .font(.headline)
-                .padding()
-                .frame(maxWidth: .infinity)
-                .background(Color.green)
-                .foregroundStyle(.white)
-                .clipShape(.rect(cornerRadius: 10))
-        }
-        .padding(.horizontal)
+        .padding()
+        .background((isSolved ? Color.green : Color.orange).opacity(0.12), in: .rect(cornerRadius: 16))
+        .accessibilityElement(children: .combine)
     }
 }
 
-#Preview(traits: .sizeThatFitsLayout) {
-    DragGestureList(
-        slots: .constant([CodeBlock(text: "func example() {"), nil]),
-        availableBlocks: .constant([CodeBlock(text: "print(\"Sample\")"), CodeBlock(text: "}")])
-    )
-}
-
-#Preview(traits: .sizeThatFitsLayout) {
-    DropZoneView()
+#Preview {
+    NavigationStack {
+        ProblemDetailView(problem: Problem(
+            id: UUID(),
+            title: "Print Hello World",
+            description: "Arrange the code blocks to print 'Hello World' in the console.",
+            difficulty: .easy,
+            articleTitle: "Hello World",
+            availableBlocks: ["func greet() {", "print(\"Hello World\")", "}"],
+            correctSolution: ["func greet() {", "print(\"Hello World\")", "}"]
+        ))
+    }
+    .environment(UserStatsViewModel())
 }

@@ -7,10 +7,12 @@
 
 import SwiftUI
 
-enum Difficulty: String, Codable, Hashable {
+enum Difficulty: String, Codable, Hashable, CaseIterable, Identifiable {
     case easy = "Easy"
     case medium = "Medium"
     case hard = "Hard"
+
+    var id: String { rawValue }
 
     /// Color used for the difficulty badge.
     var color: Color {

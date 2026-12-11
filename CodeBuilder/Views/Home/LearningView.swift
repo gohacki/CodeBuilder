@@ -32,11 +32,8 @@ struct LearningView: View {
                 MarkdownArticleView(articleTitle: article)
             } label: {
                 Text(article)
-                    .font(.headline)
             }
         }
-        .scrollContentBackground(.hidden) // hides the default list background
         .navigationTitle("Learning")
-        .applyBackgroundGradient()
     }
 }

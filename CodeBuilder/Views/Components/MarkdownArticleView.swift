@@ -18,14 +18,20 @@ struct MarkdownArticleView: View {
             // display the markdown content or a fallback message
             if let content = Self.loadMarkdown(for: articleTitle) {
                 Markdown(content)
+                    .textSelection(.enabled)
                     .padding()
+                    .frame(maxWidth: 720, alignment: .leading)
+                    .frame(maxWidth: .infinity)
             } else {
-                Text("Content not available.")
-                    .padding()
+                ContentUnavailableView(
+                    "Article Unavailable",
+                    systemImage: "doc.questionmark",
+                    description: Text("This article couldn't be loaded.")
+                )
             }
         }
-        .navigationTitle(articleTitle) // show the article title as the screen's title
-        .applyBackgroundGradient()
+        .navigationTitle(articleTitle)
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     /// Loads the bundled `.md` file whose name is the title without spaces.

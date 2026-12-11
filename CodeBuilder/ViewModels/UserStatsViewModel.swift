@@ -16,7 +16,21 @@ import os
 final class UserStatsViewModel {
     private(set) var problemsSolved: Int = 0 // total problems solved
     private(set) var streak: Int = 0 // current streak of consecutive days
-    private(set) var solvedProblemIDs: [String] = [] // list of solved problem IDs
+    private(set) var solvedProblemIDs: [String] = [] { // list of solved problem IDs
+        didSet { solvedIDSet = Set(solvedProblemIDs) }
+    }
+    private(set) var lastSolvedDate: Date?
+    @ObservationIgnored private var solvedIDSet: Set<String> = []
+
+    func isSolved(_ problem: Problem) -> Bool {
+        solvedIDSet.contains(problem.id.uuidString)
+    }
+
+    /// The streak to show today. The stored streak only changes when a problem is solved,
+    /// so it's shown as 0 once a full day has passed without a solve.
+    var currentStreak: Int {
+        StreakCalculator.displayedStreak(stored: streak, lastSolved: lastSolvedDate, now: Date())
+    }
 
     private var db: Firestore { Firestore.firestore() }
 
@@ -32,6 +46,7 @@ final class UserStatsViewModel {
         problemsSolved = 0
         streak = 0
         solvedProblemIDs = []
+        lastSolvedDate = nil
         if newUserID != nil {
             await fetchUserStats()
         }
@@ -109,6 +124,7 @@ final class UserStatsViewModel {
             problemsSolved = data[FirestoreKeys.problemsSolved] as? Int ?? 0
             streak = data[FirestoreKeys.streak] as? Int ?? 0
             solvedProblemIDs = data[FirestoreKeys.solvedProblemIDs] as? [String] ?? []
+            lastSolvedDate = (data[FirestoreKeys.lastProblemSolvedDate] as? Timestamp)?.dateValue()
         } catch {
             Logger.app.error("Error fetching user stats: \(error.localizedDescription)")
         }

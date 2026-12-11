@@ -22,4 +22,13 @@ enum StreakCalculator {
         default: return 1
         }
     }
+
+    /// The streak as of `now`: the stored value if the last solve was today or yesterday, otherwise 0.
+    static func displayedStreak(stored: Int, lastSolved: Date?, now: Date, calendar: Calendar = .current) -> Int {
+        guard let lastSolved, stored > 0 else { return 0 }
+        let days = calendar.dateComponents(
+            [.day], from: calendar.startOfDay(for: lastSolved), to: calendar.startOfDay(for: now)
+        ).day ?? 0
+        return days <= 1 ? stored : 0
+    }
 }

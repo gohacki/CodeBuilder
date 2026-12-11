@@ -17,7 +17,7 @@ struct CodeBuilderApp: App {
 
     var body: some Scene {
         WindowGroup {
-            SplashScreenView()
+            ContentView()
                 .task {
                     authViewModel.startListening()
                 }

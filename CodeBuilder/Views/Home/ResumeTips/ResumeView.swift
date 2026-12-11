@@ -26,11 +26,8 @@ struct ResumeView: View {
                 MarkdownArticleView(articleTitle: article)
             } label: {
                 Text(article)
-                    .font(.headline)
             }
         }
-        .scrollContentBackground(.hidden) // hides the default list background
         .navigationTitle("Resume Tips")
-        .applyBackgroundGradient()
     }
 }

@@ -63,8 +63,6 @@ struct SettingsOptionView: View {
         switch destination {
         case .account:
             AccountView()
-        case .general:
-            GeneralSettingsView()
         }
     }
 }

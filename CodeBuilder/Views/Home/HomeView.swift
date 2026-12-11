@@ -20,26 +20,12 @@ struct HomeView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal)
 
-                        HStack(spacing: 16) {
-                            ProgressCardView(
-                                title: "Problems Solved",
-                                value: "\(userStatsViewModel.problemsSolved)",
-                                iconName: "checkmark.seal.fill",
-                                iconColor: .green
-                            )
-                            ProgressCardView(
-                                title: "Lessons Completed",
-                                value: "0", // update dynamically when lessons are tracked
-                                iconName: "book.fill",
-                                iconColor: .orange
-                            )
-                            ProgressCardView(
-                                title: "Resume Tips Read",
-                                value: "0", // update dynamically when resume tips are tracked
-                                iconName: "briefcase.fill",
-                                iconColor: .purple
-                            )
-                        }
+                        ProgressCardView(
+                            title: "Problems Solved",
+                            value: "\(userStatsViewModel.problemsSolved)",
+                            iconName: "checkmark.seal.fill",
+                            iconColor: .green
+                        )
                         .padding(.horizontal)
                     }
                 }

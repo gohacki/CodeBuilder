@@ -15,17 +15,10 @@ struct SettingsContentView: View {
         [
             MenuItem(
                 title: authViewModel.displayName ?? "No Name",
-                subtitle: "Account, CodeBuilder+, and more",
+                subtitle: "Account",
                 iconName: "person.fill",
                 color: .blue,
                 destination: .account
-            ),
-            MenuItem(
-                title: "General",
-                subtitle: "Customize app settings",
-                iconName: "gear",
-                color: .gray,
-                destination: .general
             )
         ]
     }

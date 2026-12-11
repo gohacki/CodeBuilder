@@ -37,23 +37,6 @@ struct AccountView: View {
 
                     List {
                         Section {
-                            NavigationLink(destination: Text("Personal Information")) {
-                                HStack {
-                                    Image(systemName: "person.text.rectangle.fill")
-                                        .foregroundStyle(.blue)
-                                    Text("Personal Information")
-                                }
-                            }
-                            NavigationLink(destination: Text("Subscription Info")) {
-                                HStack {
-                                    Image(systemName: "plus.arrow.trianglehead.clockwise")
-                                        .foregroundStyle(.blue)
-                                    Text("Subscriptions")
-                                }
-                            }
-                        }
-                        
-                        Section {
                             // logs the user out
                             Button {
                                 do {

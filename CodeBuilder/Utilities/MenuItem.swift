@@ -10,7 +10,6 @@ import SwiftUI
 struct MenuItem: Identifiable {
     enum Destination: Hashable {
         case account
-        case general
     }
 
     let title: String

@@ -2,17 +2,24 @@ import SwiftUI
 
 struct ProblemDetailView: View {
     let problem: Problem
-    @State private var availableBlocks: [String]
-    @State private var arrangedBlocks: [String]
-    @State private var isProblemSolved = false
     @Environment(UserStatsViewModel.self) private var userStatsViewModel
+    @State private var availableBlocks: [CodeBlock]
+    @State private var slots: [CodeBlock?] // the user's arrangement, one slot per solution line
+    @State private var solvedThisSession = false
     @State private var showArticle = false
+    @State private var showingAlert = false
+    @State private var alertMessage = ""
 
-    // initializer to set up the available and arranged blocks
+    // initializer to set up the available blocks and empty solution slots
     init(problem: Problem) {
         self.problem = problem
-        _availableBlocks = State(initialValue: problem.availableBlocks)
-        _arrangedBlocks = State(initialValue: Array(repeating: "", count: problem.correctSolution.count))
+        _availableBlocks = State(initialValue: problem.makeBlocks())
+        _slots = State(initialValue: Array(repeating: nil, count: problem.correctSolution.count))
+    }
+
+    /// Solved now, or in an earlier session according to the user's stats.
+    private var isProblemSolved: Bool {
+        solvedThisSession || userStatsViewModel.solvedProblemIDs.contains(problem.id.uuidString)
     }
 
     var body: some View {
@@ -27,18 +34,13 @@ struct ProblemDetailView: View {
 
                 ProblemHeaderView(problem: problem) // shows title, description, and difficulty
 
-                AvailableBlocksSection(availableBlocks: $availableBlocks) // shows the available blocks to drag
+                AvailableBlocksSection(availableBlocks: availableBlocks) // shows the available blocks to drag
 
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Your Solution")
                         .font(.headline)
 
-                    DragGestureList(
-                        arrangedBlocks: $arrangedBlocks,
-                        availableBlocks: $availableBlocks,
-                        problem: problem,
-                        isProblemSolved: $isProblemSolved
-                    ) // area for arranging blocks
+                    DragGestureList(slots: $slots, availableBlocks: $availableBlocks) // area for arranging blocks
                 }
                 .padding()
 
@@ -52,11 +54,6 @@ struct ProblemDetailView: View {
             }
             .padding()
         }
-        .onAppear {
-            if userStatsViewModel.solvedProblemIDs.contains(problem.id.uuidString) {
-                isProblemSolved = true // automatically mark as solved if already done
-            }
-        }
         .sheet(isPresented: $showArticle) {
             MarkdownArticleView(articleTitle: problem.articleTitle) // show the article
         }
@@ -67,93 +64,67 @@ struct ProblemDetailView: View {
         }
     }
 
-    @State private var showingAlert: Bool = false
-    @State private var alertMessage: String = ""
-
     private func checkSolution() {
-        var allCorrect = true
-        for index in 0..<arrangedBlocks.count {
-            if arrangedBlocks[index] != problem.correctSolution[index] {
-                allCorrect = false
-                break
-            }
-        }
-
-        if allCorrect {
-            isProblemSolved = true
+        if problem.isSolved(by: slots.map { $0?.text }) {
+            solvedThisSession = true
             Task { await userStatsViewModel.problemSolved(problemID: problem.id) }
             alertMessage = "🎉 Well done! You've solved the problem."
         } else {
             alertMessage = "❌ Some blocks are incorrect. Please try again."
         }
-
         showingAlert = true
     }
 
+    /// Clears the arrangement. A problem that was already solved stays solved.
     private func resetSolution() {
-        arrangedBlocks = Array(repeating: "", count: problem.correctSolution.count)
-        availableBlocks = problem.availableBlocks
-        isProblemSolved = false
+        slots = Array(repeating: nil, count: problem.correctSolution.count)
+        availableBlocks = problem.makeBlocks()
     }
 }
 
 // section for displaying available blocks in categories
 struct AvailableBlocksSection: View {
-    @Binding var availableBlocks: [String]
-    @State private var expandedCategories: Set<String> = ["Initialization", "Control Flow", "Functions", "Others"]
+    let availableBlocks: [CodeBlock]
+    @State private var expandedCategories: Set<BlockCategory> = Set(BlockCategory.allCases)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Available Blocks")
                 .font(.headline)
 
-            ForEach(["Initialization", "Control Flow", "Functions", "Others"], id: \.self) { category in
-                VStack(alignment: .leading) {
-                    CategoryHeader(category: category, isExpanded: expandedCategories.contains(category)) {
-                        toggleCategory(category) // collapse/expand logic
-                    }
+            ForEach(BlockCategory.allCases) { category in
+                let blocks = availableBlocks.filter { BlockCategory.category(for: $0.text) == category }
+                if !blocks.isEmpty {
+                    VStack(alignment: .leading) {
+                        CategoryHeader(category: category.rawValue, isExpanded: expandedCategories.contains(category)) {
+                            toggleCategory(category) // collapse/expand logic
+                        }
 
-                    if expandedCategories.contains(category) {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 10) {
-                                ForEach(filteredAvailableBlocks(for: category), id: \.self) { block in
-                                    CodeBlockView(code: block, backgroundColor: Color.blue.opacity(0.1))
-                                        .onDrag {
-                                            NSItemProvider(object: block as NSString) // enable dragging blocks
-                                        }
+                        if expandedCategories.contains(category) {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 10) {
+                                    ForEach(blocks) { block in
+                                        CodeBlockView(code: block.text, backgroundColor: Color.blue.opacity(0.1))
+                                            .draggable(block.id.uuidString) // enable dragging blocks
+                                    }
                                 }
                             }
+                            .padding(.bottom, 10)
                         }
-                        .padding(.bottom, 10)
                     }
+                    .padding(.horizontal)
                 }
-                .padding(.horizontal)
             }
         }
         .padding()
     }
 
-    private func toggleCategory(_ category: String) {
+    private func toggleCategory(_ category: BlockCategory) {
         if expandedCategories.contains(category) {
             expandedCategories.remove(category)
         } else {
             expandedCategories.insert(category)
         }
-    }
-
-    private func categorizeBlock(_ block: String) -> String {
-        // quick logic to sort blocks into categories
-        if block.contains("func") || block.contains("let") || block.contains("var") {
-            return "Initialization"
-        } else if block.contains("if") || block.contains("for") || block.contains("while") || block.contains("return") {
-            return "Control Flow"
-        } else {
-            return "Functions"
-        }
-    }
-
-    private func filteredAvailableBlocks(for category: String) -> [String] {
-        return availableBlocks.filter { categorizeBlock($0) == category }
     }
 }
 
@@ -180,57 +151,58 @@ struct CategoryHeader: View {
 
 // list for arranging the blocks
 struct DragGestureList: View {
-    @Binding var arrangedBlocks: [String]
-    @Binding var availableBlocks: [String]
-    let problem: Problem
-    @Binding var isProblemSolved: Bool
+    @Binding var slots: [CodeBlock?]
+    @Binding var availableBlocks: [CodeBlock]
 
     var body: some View {
         VStack {
-            ForEach(arrangedBlocks.indices, id: \.self) { index in
-                if arrangedBlocks[index].isEmpty {
-                    DropZoneView() // empty slot for a block
-                        .onDrop(of: [.plainText], isTargeted: nil) { providers in
-                            handleDrop(providers: providers, at: index)
-                        }
-                        .padding(.vertical, 4)
-                } else {
-                    CodeBlockView(code: arrangedBlocks[index], backgroundColor: Color.blue.opacity(0.2))
-                        .onDrag {
-                            NSItemProvider(object: arrangedBlocks[index] as NSString)
-                        }
-                        .onDrop(of: [.plainText], isTargeted: nil) { providers in
-                            handleDrop(providers: providers, at: index)
-                        }
-                        .padding(.vertical, 4)
+            ForEach(slots.indices, id: \.self) { index in
+                Group {
+                    if let block = slots[index] {
+                        CodeBlockView(code: block.text, backgroundColor: Color.blue.opacity(0.2))
+                            .draggable(block.id.uuidString)
+                            .onTapGesture {
+                                returnToAvailable(at: index) // tap a placed block to take it back out
+                            }
+                    } else {
+                        DropZoneView() // empty slot for a block
+                    }
                 }
+                .dropDestination(for: String.self) { items, _ in
+                    guard let idString = items.first, let id = UUID(uuidString: idString) else { return false }
+                    return place(blockID: id, at: index)
+                }
+                .padding(.vertical, 4)
             }
         }
     }
 
-  private func handleDrop(providers: [NSItemProvider], at index: Int) -> Bool {
-      guard let provider = providers.first else { return false }
-      
-      // Use `loadObject` correctly
-      provider.loadObject(ofClass: NSString.self) { (object, error) in
-          guard let block = object as? String else { return } // safely unwrap as String
-          Task { @MainActor in
-              // remove the block from availableBlocks
-              if let availableIndex = availableBlocks.firstIndex(of: block) {
-                  availableBlocks.remove(at: availableIndex)
-              }
-              
-              // put the replaced block back into availableBlocks
-              if !arrangedBlocks[index].isEmpty {
-                  availableBlocks.append(arrangedBlocks[index])
-              }
-              
-              // assign the dropped block to the arrangedBlocks
-              arrangedBlocks[index] = block
-          }
-      }
-      return true
-  }
+    /// Puts a block into a slot. Blocks dragged from another slot move rather than copy;
+    /// a block already in the target slot goes back to the available blocks.
+    private func place(blockID: UUID, at index: Int) -> Bool {
+        let block: CodeBlock
+        if let availableIndex = availableBlocks.firstIndex(where: { $0.id == blockID }) {
+            block = availableBlocks.remove(at: availableIndex)
+        } else if let sourceIndex = slots.firstIndex(where: { $0?.id == blockID }), let moved = slots[sourceIndex] {
+            guard sourceIndex != index else { return true }
+            slots[sourceIndex] = nil
+            block = moved
+        } else {
+            return false
+        }
+
+        if let replaced = slots[index] {
+            availableBlocks.append(replaced)
+        }
+        slots[index] = block
+        return true
+    }
+
+    private func returnToAvailable(at index: Int) {
+        guard let block = slots[index] else { return }
+        slots[index] = nil
+        availableBlocks.append(block)
+    }
 }
 
 // empty space for dropped blocks
@@ -252,7 +224,7 @@ struct SolutionButtonsSection: View {
     let checkSolution: () -> Void
     let resetSolution: () -> Void
     let openArticle: () -> Void
-    
+
     var body: some View {
         HStack(spacing: 20) {
             Button(action: checkSolution) {
@@ -264,7 +236,7 @@ struct SolutionButtonsSection: View {
                     .foregroundStyle(.white)
                     .clipShape(.rect(cornerRadius: 10))
             }
-            
+
             Button(action: resetSolution) {
                 Text("Reset")
                     .font(.headline)
@@ -276,7 +248,7 @@ struct SolutionButtonsSection: View {
             }
         }
         .padding(.horizontal)
-        
+
         Button(action: openArticle) {
             Text("Read Article 📖")
                 .font(.headline)
@@ -292,18 +264,8 @@ struct SolutionButtonsSection: View {
 
 #Preview(traits: .sizeThatFitsLayout) {
     DragGestureList(
-        arrangedBlocks: .constant(["func example() {", ""]),
-        availableBlocks: .constant(["print(\"Sample\")", "}"]),
-        problem: Problem(
-            id: UUID(),
-            title: "Sample Problem",
-            description: "Arrange the code blocks to complete the function.",
-            difficulty: .easy,
-            articleTitle: "Sample Problem Article",
-            availableBlocks: ["func example() {", "print(\"Sample\")", "}"],
-            correctSolution: ["func example() {", "print(\"Sample\")", "}"]
-        ),
-        isProblemSolved: .constant(false)
+        slots: .constant([CodeBlock(text: "func example() {"), nil]),
+        availableBlocks: .constant([CodeBlock(text: "print(\"Sample\")"), CodeBlock(text: "}")])
     )
 }
 

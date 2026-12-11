@@ -17,10 +17,12 @@ struct MainTabView: View {
                 }
             
             // problems list tab
-            ProblemsView()
-                .tabItem {
-                    Label("Problems", systemImage: "list.number")
-                }
+            NavigationStack {
+                ProblemsView()
+            }
+            .tabItem {
+                Label("Problems", systemImage: "list.number")
+            }
             
             // daily challenge tab
             DailyChallengeView()

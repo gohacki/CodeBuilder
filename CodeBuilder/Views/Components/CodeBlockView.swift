@@ -22,13 +22,9 @@ struct CodeBlockView: View {
                 RoundedRectangle(cornerRadius: 5) // border styling
                     .stroke(Color.gray.opacity(0.5), lineWidth: 1)
             )
-            .onDrag { // enables drag-and-drop functionality
-                NSItemProvider(object: code as NSString)
-            }
     }
 }
 
-#Preview {
+#Preview(traits: .sizeThatFitsLayout) {
     CodeBlockView(code: "print(\"Hello World\")", backgroundColor: Color.blue.opacity(0.1))
-        .frame(width: 150, height: 50) // fixed frame for preview
 }

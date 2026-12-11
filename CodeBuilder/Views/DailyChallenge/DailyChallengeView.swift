@@ -15,6 +15,7 @@ struct DailyChallengeView: View {
             if let dailyProblem = problemsData.dailyProblem {
                 // show the daily problem details
                 ProblemDetailView(problem: dailyProblem)
+                    .id(dailyProblem.id) // start fresh when the daily problem changes
                     .navigationBarTitleDisplayMode(.large)
             } else {
                 // fallback when no daily problem is available

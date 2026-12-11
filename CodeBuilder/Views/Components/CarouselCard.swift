@@ -10,6 +10,7 @@ import SwiftUI
 struct CarouselCard: View {
     let tabItem: TabItem // data for the card
     let cardWidth: CGFloat // width of the card
+    let cardHeight: CGFloat // height of the card
     @Binding var path: NavigationPath // navigation path for transitioning to new views
     @Environment(\.colorScheme) var colorScheme
 
@@ -30,8 +31,7 @@ struct CarouselCard: View {
                 .font(.headline)
                 .foregroundStyle(.primary)
         }
-        .frame(width: cardWidth - 50, height: 250)
-        .padding(25)
+        .frame(width: cardWidth, height: cardHeight)
         .background(
             RoundedRectangle(cornerRadius: 16)
                 .fill(Color.cardBackground)
@@ -40,6 +40,7 @@ struct CarouselCard: View {
                     radius: 8, x: 0, y: 4
                 )
         )
+        .contentShape(.rect(cornerRadius: 16))
         .onTapGesture {
             path.append(tabItem.destination) // navigate when tapped
         }
@@ -57,12 +58,10 @@ struct CarouselCard: View {
     )
     
     let samplePath = Binding.constant(NavigationPath()) // mock navigation path
-    let sampleCardWidth: CGFloat = 300 // mock card width
-
     CarouselCard(
         tabItem: sampleTabItem,
-        cardWidth: sampleCardWidth,
+        cardWidth: 300,
+        cardHeight: 220,
         path: samplePath
     )
-    .frame(height: 220) // fixed height for preview
 }

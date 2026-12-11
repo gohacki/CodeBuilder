@@ -13,32 +13,33 @@ struct ComposePostView: View {
     @Environment(\.dismiss) var dismiss // dismisses the view
 
     @State private var newPostTitle: String = "" // holds the new post's title
+    @FocusState private var isFocused: Bool
     @State private var showingAlert: Bool = false // tracks if an alert is shown
     @State private var alertMessage: String = "" // message for the alert
 
     var body: some View {
         NavigationStack {
-            VStack {
-                // input field for the post title
-                TextField("Enter your question", text: $newPostTitle)
-                    .padding()
-                    .background(.quinary)
-                    .clipShape(.rect(cornerRadius: 10))
-                    .padding()
-
-                Spacer()
+            Form {
+                Section {
+                    TextField("What would you like to ask?", text: $newPostTitle, axis: .vertical)
+                        .lineLimit(4...10)
+                        .focused($isFocused)
+                } footer: {
+                    Text("Everyone who uses CodeBuilder can see your post and display name.")
+                }
             }
+            .onAppear { isFocused = true }
             .navigationTitle("New Post")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 // cancel button to dismiss the view
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") {
                         dismiss()
                     }
                 }
                 // post button to create the new post
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .confirmationAction) {
                     Button("Post") {
                         createNewPost()
                     }

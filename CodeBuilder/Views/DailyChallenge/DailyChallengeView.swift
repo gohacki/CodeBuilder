@@ -13,18 +13,17 @@ struct DailyChallengeView: View {
     var body: some View {
         NavigationStack {
             if let dailyProblem = problemsData.dailyProblem {
-                // show the daily problem details
-                ProblemDetailView(problem: dailyProblem)
+                ProblemDetailView(problem: dailyProblem, isDailyChallenge: true)
                     .id(dailyProblem.id) // start fresh when the daily problem changes
-                    .navigationBarTitleDisplayMode(.large)
             } else {
-                // fallback when no daily problem is available
-                Text("No daily challenge available.")
-                    .font(.headline)
-                    .padding()
+                ContentUnavailableView(
+                    "No Daily Challenge",
+                    systemImage: "calendar.badge.exclamationmark",
+                    description: Text("Check back tomorrow for a new problem.")
+                )
+                .navigationTitle("Daily Challenge")
             }
         }
-        .applyBackgroundGradient() // apply gradient background styling
     }
 }
 

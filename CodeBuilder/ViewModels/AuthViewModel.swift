@@ -28,6 +28,10 @@ final class AuthViewModel {
     private(set) var user: User? // Current authenticated user
     private(set) var displayName: String? // Kept separately so profile updates refresh the UI
 
+    /// False until the saved sign-in state has been read at launch, so the
+    /// sign-in screen doesn't flash for users who are already signed in.
+    private(set) var hasLoadedSession = false
+
     var isSignedIn: Bool { user != nil }
     var email: String? { user?.email }
 
@@ -39,6 +43,7 @@ final class AuthViewModel {
     func startListening() {
         guard authStateListenerHandle == nil else { return }
         setUser(Auth.auth().currentUser)
+        hasLoadedSession = true
         authStateListenerHandle = Auth.auth().addStateDidChangeListener { [weak self] _, user in
             // Firebase invokes auth state listeners on the main thread.
             MainActor.assumeIsolated {
@@ -60,6 +65,14 @@ final class AuthViewModel {
     func signIn(email: String, password: String) async throws {
         let result = try await Auth.auth().signIn(withEmail: email, password: password)
         setUser(result.user)
+    }
+
+    /// Emails a password reset link.
+    func sendPasswordReset(email: String) async throws {
+        guard isValidEmail(email) else {
+            throw AuthError(message: "Enter the email address for your account first.")
+        }
+        try await Auth.auth().sendPasswordReset(withEmail: email)
     }
 
     /// Signs out the current user.
@@ -92,6 +105,21 @@ final class AuthViewModel {
         try await changeRequest.commitChanges()
         setUser(Auth.auth().currentUser)
         await createUserProfileInFirestore()
+    }
+
+    /// Permanently deletes the signed-in account and its stats.
+    /// Asks for the password every time: Firebase requires a recent sign-in to delete an
+    /// account, and re-authenticating first means the stats are never deleted while the
+    /// account deletion itself would fail.
+    func deleteAccount(password: String) async throws {
+        guard let user = Auth.auth().currentUser, let email = user.email else {
+            throw AuthError(message: "You're not signed in.")
+        }
+        let credential = EmailAuthProvider.credential(withEmail: email, password: password)
+        try await user.reauthenticate(with: credential)
+        try await Firestore.firestore().collection("users").document(user.uid).delete()
+        try await user.delete()
+        setUser(nil)
     }
 
     // MARK: - User Profile Management

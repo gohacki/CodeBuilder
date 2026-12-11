@@ -5,22 +5,19 @@ struct ContentView: View {
     @Environment(AuthViewModel.self) private var authViewModel
 
     var body: some View {
-        ZStack {
-            if authViewModel.isSignedIn {
+        Group {
+            if !authViewModel.hasLoadedSession {
+                Color(.systemBackground)
+                    .ignoresSafeArea()
+            } else if authViewModel.isSignedIn {
                 MainTabView()
-                    .transition(.asymmetric(
-                        insertion: .move(edge: .trailing).combined(with: .opacity),
-                        removal: .move(edge: .leading).combined(with: .opacity)
-                    ))
+                    .transition(.opacity)
             } else {
                 SignInView()
-                    .transition(.asymmetric(
-                        insertion: .move(edge: .leading).combined(with: .opacity),
-                        removal: .move(edge: .trailing).combined(with: .opacity)
-                    ))
+                    .transition(.opacity)
             }
         }
-        .animation(.easeInOut(duration: 0.5), value: authViewModel.isSignedIn)
+        .animation(.default, value: authViewModel.isSignedIn)
     }
 }
 

@@ -1,114 +1,175 @@
 import SwiftUI
 
 struct HomeView: View {
+    /// Switches the app to another tab, such as the daily challenge.
+    var selectTab: (AppTab) -> Void = { _ in }
+
+    @Environment(AuthViewModel.self) private var authViewModel
     @Environment(UserStatsViewModel.self) private var userStatsViewModel
-    @State private var path = NavigationPath() // handles navigation within the view
+    @Environment(ProblemsData.self) private var problemsData
+
+    private var greeting: String {
+        if let name = authViewModel.displayName?.split(separator: " ").first, !name.isEmpty {
+            "Hi, \(name)"
+        } else {
+            "Welcome"
+        }
+    }
+
+    /// The easiest problem the user hasn't solved yet.
+    private var nextProblem: Problem? {
+        let order: [Difficulty] = [.easy, .medium, .hard]
+        return problemsData.problems
+            .filter { !userStatsViewModel.isSolved($0) }
+            .min { order.firstIndex(of: $0.difficulty)! < order.firstIndex(of: $1.difficulty)! }
+    }
 
     var body: some View {
-        NavigationStack(path: $path) { // navigation container
-            ScrollView {
-                VStack(spacing: 20) {
-                    ProfileHeaderView()
+        NavigationStack {
+            List {
+                if let daily = problemsData.dailyProblem {
+                    Section("Today") {
+                        Button {
+                            selectTab(.daily)
+                        } label: {
+                            DailyChallengeCard(problem: daily, isSolved: userStatsViewModel.isSolved(daily))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
 
-                    AutoScroller(path: $path) // carousel for navigation shortcuts
-
-                    // progress cards section
-                    VStack(spacing: 16) {
-                        Text("Your Progress")
-                            .font(.headline)
-                            .foregroundStyle(.primary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal)
-
-                        ProgressCardView(
-                            title: "Problems Solved",
-                            value: "\(userStatsViewModel.problemsSolved)",
-                            iconName: "checkmark.seal.fill",
-                            iconColor: .green
+                Section("Your Progress") {
+                    StatsRow(
+                        solved: problemsData.problems.filter { userStatsViewModel.isSolved($0) }.count,
+                        total: problemsData.problems.count,
+                        streak: userStatsViewModel.currentStreak
+                    )
+                    ForEach(Difficulty.allCases) { difficulty in
+                        let problems = problemsData.problems.filter { $0.difficulty == difficulty }
+                        DifficultyProgressRow(
+                            difficulty: difficulty,
+                            solved: problems.filter { userStatsViewModel.isSolved($0) }.count,
+                            total: problems.count
                         )
-                        .padding(.horizontal)
+                    }
+                }
+
+                Section("Up Next") {
+                    if let nextProblem {
+                        NavigationLink {
+                            ProblemDetailView(problem: nextProblem)
+                        } label: {
+                            ProblemRow(problem: nextProblem, isSolved: false)
+                        }
+                    } else {
+                        Label("You've solved every problem!", systemImage: "trophy.fill")
+                            .foregroundStyle(.orange)
+                    }
+                }
+
+                Section("Learn") {
+                    NavigationLink {
+                        LearningView()
+                    } label: {
+                        Label("Coding Articles", systemImage: "book")
+                    }
+                    NavigationLink {
+                        ResumeView()
+                    } label: {
+                        Label("Resume & Interview Tips", systemImage: "briefcase")
                     }
                 }
             }
-            .navigationDestination(for: TabDestination.self) { destination in
-                switch destination {
-                case .problems:
-                    ProblemsView()
-                case .learning:
-                    LearningView()
-                case .resumeTips:
-                    ResumeView()
-                }
-            }
-            .applyBackgroundGradient()
+            .navigationTitle(greeting)
         }
     }
 }
 
-// profile header for the signed-in user
-struct ProfileHeaderView: View {
-    @Environment(AuthViewModel.self) private var authViewModel
+/// The daily challenge, tappable to open the Daily tab.
+struct DailyChallengeCard: View {
+    let problem: Problem
+    let isSolved: Bool
 
     var body: some View {
-        HStack(spacing: 16) {
-            Image(systemName: "person.fill")
-                .resizable()
-                .frame(width: 50, height: 50)
-                .foregroundStyle(.blue)
+        HStack(spacing: 14) {
+            Image(systemName: isSolved ? "checkmark" : "calendar")
+                .font(.title2.weight(.semibold))
+                .foregroundStyle(.white)
+                .frame(width: 52, height: 52)
+                .background(isSolved ? AnyShapeStyle(.green) : AnyShapeStyle(.tint), in: .rect(cornerRadius: 14))
 
             VStack(alignment: .leading, spacing: 4) {
-                Text("Welcome, \(authViewModel.displayName ?? "No Name")!")
-                    .font(.title2.bold())
-                    .foregroundStyle(.primary)
-                Text("Ready to continue learning?")
-                    .font(.subheadline)
+                Text(isSolved ? "Daily Challenge Complete" : "Daily Challenge")
+                    .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
+                    .textCase(.uppercase)
+                Text(problem.title)
+                    .font(.headline)
+                DifficultyBadge(difficulty: problem.difficulty)
             }
+
             Spacer()
+
+            Image(systemName: "chevron.right")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.tertiary)
         }
-        .padding()
-        .padding(.horizontal)
+        .padding(.vertical, 6)
+        .contentShape(.rect)
     }
 }
 
-// reusable progress card
-struct ProgressCardView: View {
-    var title: String
-    var value: String
-    var iconName: String
-    var iconColor: Color
-    @Environment(\.colorScheme) private var colorScheme
+/// Total solved and current streak, side by side.
+struct StatsRow: View {
+    let solved: Int
+    let total: Int
+    let streak: Int
 
     var body: some View {
-        VStack(spacing: 8) {
-            Image(systemName: iconName)
-                .resizable()
-                .aspectRatio(contentMode: .fit)
-                .frame(height: 30)
-                .foregroundStyle(.white)
-                .padding()
-                .background(iconColor)
-                .clipShape(Circle())
+        HStack {
+            stat(value: "\(solved)/\(total)", label: "Solved", systemImage: "checkmark.seal.fill", color: .green)
+            Divider()
+            stat(value: "\(streak)", label: "Day Streak", systemImage: "flame.fill", color: .orange)
+        }
+        .padding(.vertical, 6)
+    }
 
+    private func stat(value: String, label: String, systemImage: String, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label(label, systemImage: systemImage)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(color)
             Text(value)
                 .font(.title2.bold())
-                .foregroundStyle(.primary)
-
-            Text(title)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
+                .monospacedDigit()
+                .contentTransition(.numericText())
         }
-        .frame(maxWidth: .infinity)
-        .padding()
-        .background(
-            RoundedRectangle(cornerRadius: 16)
-                .fill(Color.cardBackground)
-                .shadow(
-                    color: Color.black.opacity(colorScheme == .dark ? 0.3 : 0.1),
-                    radius: 8, x: 0, y: 4
-                )
-        )
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Progress through one difficulty level.
+struct DifficultyProgressRow: View {
+    let difficulty: Difficulty
+    let solved: Int
+    let total: Int
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(difficulty.rawValue)
+                    .font(.subheadline.weight(.medium))
+                Spacer()
+                Text("\(solved) of \(total)")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+            ProgressView(value: Double(solved), total: Double(max(total, 1)))
+                .tint(difficulty.color)
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 

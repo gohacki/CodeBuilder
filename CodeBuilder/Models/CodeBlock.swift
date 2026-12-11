@@ -27,6 +27,29 @@ extension Problem {
     func isSolved(by arrangement: [String?]) -> Bool {
         arrangement.map { $0 ?? "" } == correctSolution
     }
+
+    /// For each slot, whether the line placed there is the correct one.
+    /// Empty slots count as wrong.
+    func lineResults(for arrangement: [String?]) -> [Bool] {
+        arrangement.enumerated().map { index, line in
+            index < correctSolution.count && line == correctSolution[index]
+        }
+    }
+
+    /// How far to indent each line when displaying an arrangement, based on its braces.
+    /// A line that starts with `}` is outdented; empty slots keep the current level.
+    static func indentLevels(for arrangement: [String?]) -> [Int] {
+        var depth = 0
+        return arrangement.map { line in
+            guard let line = line?.trimmingCharacters(in: .whitespaces) else { return depth }
+            if line.hasPrefix("}") { depth = max(depth - 1, 0) }
+            let level = depth
+            let opens = line.filter { $0 == "{" }.count
+            let closes = line.filter { $0 == "}" }.count - (line.hasPrefix("}") ? 1 : 0)
+            depth = max(depth + opens - closes, 0)
+            return level
+        }
+    }
 }
 
 /// Sorts blocks into the categories shown on the problem screen.
